@@ -86,16 +86,18 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     setBusy(false)
     if (error) {
       const detail = error.message.toLowerCase()
-      const text = detail.includes('verified client account')
-        ? 'The recipient must first create and verify a client account with this email. It cannot already be linked to another client.'
-        : detail.includes('owner access')
-          ? 'Owner access is required to transfer client accounts.'
-          : 'We could not transfer this account. Confirm the client and recipient details, then try again.'
+      const text = detail.includes('already has client access')
+        ? 'That login already has a different client workspace. Each login can be linked to only one client.'
+        : detail.includes('clients_unique_email_ci_idx') || detail.includes('duplicate key')
+          ? 'That email is already assigned to another client record.'
+          : detail.includes('owner access')
+            ? 'Owner access is required to transfer client accounts.'
+            : 'We could not transfer this account. Confirm the client and recipient details, then try again.'
       setNotice({ type: 'error', text })
       return
     }
     setTransferClient(null)
-    setNotice({ type: 'success', text: `Portal access for ${transferClient.name} was transferred to ${email}.` })
+    setNotice({ type: 'success', text: `Portal access for ${transferClient.name} was transferred to ${email}. If they do not have an account yet, access will activate after they sign up and verify that email.` })
     router.refresh()
   }
 
@@ -168,7 +170,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
 
     {createOpen && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreateOpen(false) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-create-title"><button className="admin-modal-close" type="button" onClick={() => setCreateOpen(false)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><Users size={18} /></span><span className="admin-eyebrow">CLIENT DIRECTORY</span><h2 id="admin-create-title">Add a client</h2><p>Create one client record. They will use this email to register their single client login.</p><form className="admin-form" onSubmit={createClientRecord}><label>Client name<input name="name" autoComplete="name" required minLength={2} maxLength={120} placeholder="e.g. Morgan Lee" /></label><label>Client email<input name="email" type="email" autoComplete="email" required maxLength={320} placeholder="morgan@company.com" /></label><label>Phone <span>(optional)</span><input name="phone" type="tel" autoComplete="tel" maxLength={40} placeholder="+1 555 0100" /></label><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><Plus size={15} /> Create client</>}</button></div></form></section></div>}
 
-    {transferClient && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setTransferClient(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-transfer-title"><button className="admin-modal-close" type="button" onClick={() => setTransferClient(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon transfer"><ArrowRightLeft size={18} /></span><span className="admin-eyebrow">ACCOUNT HANDOFF</span><h2 id="admin-transfer-title">Transfer {transferClient.name}</h2><p>Move this client portal and its existing data to a different verified client login. The recipient must not already be assigned to another client.</p><form className="admin-form" onSubmit={transferAccount}><label>Recipient account email<input name="email" type="email" autoComplete="email" required maxLength={320} defaultValue={transferClient.email} placeholder="recipient@company.com" /></label><div className="admin-transfer-warning"><ShieldCheck size={15} /><span>This immediately removes the current login’s access and gives the recipient access to this client’s workspace.</span></div><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setTransferClient(null)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><ArrowRightLeft size={15} /> Transfer access</>}</button></div></form></section></div>}
+    {transferClient && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setTransferClient(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-transfer-title"><button className="admin-modal-close" type="button" onClick={() => setTransferClient(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon transfer"><ArrowRightLeft size={18} /></span><span className="admin-eyebrow">ACCOUNT HANDOFF</span><h2 id="admin-transfer-title">Transfer {transferClient.name}</h2><p>Move this client portal and its existing data to the recipient’s email. A new login is linked after the recipient signs up and verifies that address.</p><form className="admin-form" onSubmit={transferAccount}><label>Recipient account email<input name="email" type="email" autoComplete="email" required maxLength={320} defaultValue={transferClient.email} placeholder="recipient@company.com" /></label><div className="admin-transfer-warning"><ShieldCheck size={15} /><span>This immediately removes the current login’s access. The recipient gets access after verification; a login already linked to another client cannot be assigned twice.</span></div><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setTransferClient(null)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><ArrowRightLeft size={15} /> Transfer access</>}</button></div></form></section></div>}
   </main>
 }
 
