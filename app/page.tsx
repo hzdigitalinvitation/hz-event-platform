@@ -1,5 +1,40 @@
-import HzPlatform from '@/components/hz-platform'
+import { redirect } from 'next/navigation'
+import ClientWorkspace from '@/components/client-workspace'
+import { createClient } from '@/lib/supabase/server'
 
-export default function Page() {
-  return <HzPlatform />
+export const dynamic = 'force-dynamic'
+
+export default async function Page() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+
+  const { data: profileData, error: profileError } = await supabase
+    .from('profiles')
+    .select('id, display_name, email, role, client_id')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  if (profileError || !profileData) {
+    return <main className="workspace-load-error"><div className="workspace-brand-mark">HZ</div><h1>We couldn’t load your account</h1><p>Your sign-in worked, but the workspace profile is not available yet. Sign out and try again, or contact the workspace owner.</p><form action="/auth/signout" method="post"><button className="workspace-outline" type="submit">Sign out</button></form></main>
+  }
+
+  const profile = { ...profileData, role: profileData.role as 'owner' | 'client' }
+  const [clientsResult, eventsResult, guestsResult, creatorsResult] = await Promise.all([
+    supabase.from('clients').select('id, name, email, phone, status, linked_user_id, created_by, created_at').order('created_at', { ascending: false }),
+    supabase.from('events').select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at').order('event_date', { ascending: true }),
+    supabase.from('registrations').select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at').order('registered_at', { ascending: false }),
+    profile.role === 'owner'
+      ? supabase.from('profiles').select('id, display_name, email')
+      : Promise.resolve({ data: [], error: null }),
+  ])
+
+  return <ClientWorkspace
+    userId={user.id}
+    profile={profile}
+    clients={clientsResult.data ?? []}
+    events={eventsResult.data ?? []}
+    guests={guestsResult.data ?? []}
+    creators={creatorsResult.data ?? []}
+  />
 }

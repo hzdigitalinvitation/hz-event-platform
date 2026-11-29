@@ -34,7 +34,7 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function PlatformLogo() {
-  return <div className="brand-lockup"><img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-CrvbWMeSbZF2pzsy2m0KJa1pMRmGFZ.png" alt="HZ Digital Invitation" /><span>EVENT PLATFORM</span></div>
+  return <div className="brand-lockup"><span className="brand-monogram">HZ</span><span>EVENT PLATFORM</span></div>
 }
 
 function Topbar({ active, onCreate, onMenu }: { active: PageKey; onCreate: () => void; onMenu: () => void }) {
