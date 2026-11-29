@@ -9,6 +9,9 @@ export default async function Page() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  const { data: accessRole, error: accessError } = await supabase.rpc('current_profile_role')
+  if (!accessError && accessRole === 'owner') redirect('/admin')
+
   const { data: profileData, error: profileError } = await supabase
     .from('profiles')
     .select('id, display_name, email, role, client_id')
@@ -18,6 +21,8 @@ export default async function Page() {
   if (profileError || !profileData) {
     return <main className="workspace-load-error"><div className="workspace-brand-mark">HZ</div><h1>We couldn’t load your account</h1><p>Your sign-in worked, but the workspace profile is not available yet. Sign out and try again, or contact the workspace owner.</p><form action="/auth/signout" method="post"><button className="workspace-outline" type="submit">Sign out</button></form></main>
   }
+
+  if (profileData.role === 'owner') redirect('/admin')
 
   const profile = { ...profileData, role: profileData.role as 'owner' | 'client' }
   const [clientsResult, eventsResult, guestsResult, creatorsResult] = await Promise.all([
