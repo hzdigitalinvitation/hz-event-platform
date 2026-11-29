@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'HZ Event Platform — Create. Invite. Register. Check In.',
-  description: 'Plan events, invite guests, manage RSVPs, and welcome attendees with HZ Event Platform.',
+  title: 'HZ Events — Event management and guest check-in',
+  description: 'Create client events, publish invitations, collect RSVPs, issue QR tickets, and check guests in securely with HZ Events.',
   generator: 'v0.app',
   icons: {
     icon: [
