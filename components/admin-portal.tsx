@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRightLeft, Building2, Check, CircleUserRound, DoorOpen, KeyRound, LoaderCircle, Plus, Search, ShieldCheck, Users, X } from 'lucide-react'
+import { ArrowRightLeft, Building2, Check, CircleUserRound, Copy, DoorOpen, Eye, KeyRound, LoaderCircle, Plus, Power, Search, ShieldCheck, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 type Client = {
@@ -14,16 +14,24 @@ type Client = {
   linked_user_id: string | null
   created_by: string
   created_at: string
+  updated_at?: string | null
+  company?: string | null
+  notes?: string | null
+  deactivated_at?: string | null
 }
+
+type EventRow = { id: string; client_id: string; title: string; event_date: string | null; status: string }
 
 type Props = {
   ownerId: string
   ownerName: string
   ownerEmail: string
   initialClients: Client[]
+  events: EventRow[]
+  registrations: { event_id: string }[]
 }
 
-export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialClients }: Props) {
+export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialClients, events, registrations }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [clients, setClients] = useState(initialClients)
@@ -32,6 +40,9 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
   const [createOpen, setCreateOpen] = useState(false)
   const [transferClient, setTransferClient] = useState<Client | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<Client | null>(null)
+  const [created, setCreated] = useState<{ client: Client; password: string } | null>(null)
+  const [passwords, setPasswords] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const visibleClients = useMemo(() => {
@@ -39,32 +50,72 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     if (!term) return clients
     return clients.filter((client) => `${client.name} ${client.email} ${client.phone ?? ''}`.toLowerCase().includes(term))
   }, [clients, search])
-  const activeCount = clients.filter((client) => client.status !== 'archived').length
+  const activeCount = clients.filter((client) => client.status === 'active' || client.status === 'invited').length
   const linkedCount = clients.filter((client) => client.linked_user_id !== null).length
+
+  async function api(url: string, method: string, body: unknown) {
+    const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const json = await res.json().catch(() => ({}))
+    return res.ok ? { data: json, error: null } : { data: null, error: String(json.error ?? 'Something went wrong.') }
+  }
+
+  function applyClient(next: Client) {
+    setClients((current) => current.some((c) => c.id === next.id) ? current.map((c) => c.id === next.id ? next : c) : [next, ...current])
+    setSelected((current) => current && current.id === next.id ? next : current)
+  }
 
   async function createClientRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
     setBusy(true)
     setNotice(null)
-    const form = new FormData(event.currentTarget)
-    const name = String(form.get('name') ?? '').trim()
-    const email = String(form.get('email') ?? '').trim().toLowerCase()
-    const phone = String(form.get('phone') ?? '').trim() || null
-    const { error } = await supabase.from('clients').insert({
-      name,
-      email,
-      phone,
-      status: 'invited',
-      created_by: ownerId,
-    })
+    const form = Object.fromEntries(new FormData(event.currentTarget))
+    const { data, error } = await api('/api/admin/clients', 'POST', form)
     setBusy(false)
-    if (error) {
-      setNotice({ type: 'error', text: error.code === '23505' ? 'A client account already uses that email address.' : 'The client record could not be created. Please check the details and try again.' })
-      return
-    }
+    if (error) { setNotice({ type: 'error', text: error }); return }
+    applyClient(data.client)
+    setPasswords((current) => ({ ...current, [data.client.id]: data.password }))
     setCreateOpen(false)
-    setNotice({ type: 'success', text: 'Client record created. The client can sign up with this email to activate their one account.' })
+    setCreated({ client: data.client, password: data.password })
+    router.refresh()
+  }
+
+  async function saveClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || busy) return
+    setBusy(true)
+    setNotice(null)
+    const form = Object.fromEntries(new FormData(event.currentTarget))
+    const { data, error } = await api(`/api/admin/clients/${selected.id}`, 'PATCH', { action: 'update', ...form })
+    setBusy(false)
+    if (error) { setNotice({ type: 'error', text: error }); return }
+    applyClient(data.client)
+    setNotice({ type: 'success', text: 'Client details saved.' })
+    router.refresh()
+  }
+
+  async function setPassword(client: Client, custom: string) {
+    if (busy) return
+    setBusy(true)
+    setNotice(null)
+    const { data, error } = await api(`/api/admin/clients/${client.id}`, 'PATCH', { action: 'set_password', password: custom })
+    setBusy(false)
+    if (error) { setNotice({ type: 'error', text: error }); return }
+    applyClient(data.client)
+    setPasswords((current) => ({ ...current, [client.id]: data.password }))
+    router.refresh()
+  }
+
+  async function setActive(client: Client, active: boolean) {
+    const verb = active ? 'Reactivate' : 'Deactivate'
+    if (!window.confirm(`${verb} ${client.name}'s account?${active ? '' : ' They will no longer be able to sign in. Their events and guest data stay intact.'}`)) return
+    setBusy(true)
+    setNotice(null)
+    const { data, error } = await api(`/api/admin/clients/${client.id}`, 'PATCH', { action: active ? 'reactivate' : 'deactivate' })
+    setBusy(false)
+    if (error) { setNotice({ type: 'error', text: error }); return }
+    applyClient(data.client)
+    setNotice({ type: 'success', text: `${client.name}'s account was ${active ? 'reactivated' : 'deactivated'}.` })
     router.refresh()
   }
 
@@ -101,27 +152,6 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     router.refresh()
   }
 
-  async function toggleArchive(client: Client) {
-    const nextStatus = client.status === 'archived' ? 'active' : 'archived'
-    const action = nextStatus === 'archived' ? 'archive' : 'restore'
-    if (!window.confirm(`${action === 'archive' ? 'Archive' : 'Restore'} ${client.name}'s client record?`)) return
-    setNotice(null)
-    const { error } = await supabase.from('clients').update({ status: nextStatus }).eq('id', client.id)
-    if (error) {
-      setNotice({ type: 'error', text: 'That client record could not be updated.' })
-      return
-    }
-    setClients((current) => current.map((item) => item.id === client.id ? { ...item, status: nextStatus } : item))
-    setNotice({ type: 'success', text: `${client.name} was ${action}d.` })
-    router.refresh()
-  }
-
-  async function signOut() {
-    await supabase.auth.signOut()
-    router.replace('/login')
-    router.refresh()
-  }
-
   return <main className="admin-shell">
     <aside className="admin-rail">
       <a className="admin-brand" href="/admin" aria-label="HZ Digital owner administration">
@@ -132,7 +162,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
       <div className="admin-nav-item active"><Users size={17} /><span>Client accounts</span><span className="admin-nav-count">{clients.length}</span></div>
       <div className="admin-rail-bottom">
         <div className="admin-security-note"><ShieldCheck size={16} /><strong>Owner access</strong><p>This private console is restricted to the designated HZ Digital owner account.</p></div>
-        <div className="admin-account"><span className="admin-avatar">{initials(ownerName)}</span><span className="admin-account-copy"><strong>{ownerName}</strong><small>{ownerEmail}</small></span><button type="button" onClick={signOut} aria-label="Sign out"><DoorOpen size={17} /></button></div>
+        <div className="admin-account"><span className="admin-avatar">{initials(ownerName)}</span><span className="admin-account-copy"><strong>{ownerName}</strong><small>{ownerEmail}</small></span><form action="/auth/signout" method="post"><button type="submit" aria-label="Sign out" title="Sign out"><DoorOpen size={17} /></button></form></div>
       </div>
     </aside>
 
@@ -153,11 +183,11 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
           <div className="admin-card-heading"><div><span>DIRECTORY</span><h3>All client accounts</h3><p>Client records, portal status, and account handoff controls.</p></div><label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients" aria-label="Search clients" /></label></div>
           <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>CLIENT</th><th>PORTAL ACCESS</th><th>ADDED</th><th>ACCOUNT CONTROL</th><th /></tr></thead><tbody>
             {visibleClients.map((client) => <tr key={client.id}>
-              <td><div className="admin-client-cell"><span className="admin-client-avatar">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.email}{client.phone ? ` · ${client.phone}` : ''}</small></span></div></td>
-              <td><span className={`admin-status ${client.status === 'archived' ? 'archived' : client.linked_user_id ? 'active' : 'pending'}`}><i />{client.status === 'archived' ? 'Archived' : client.linked_user_id ? 'Active account' : 'Ready to activate'}</span></td>
+              <td><div className="admin-client-cell" role="button" tabIndex={0} onClick={() => { setSelected(client); setNotice(null) }}><span className="admin-client-avatar">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.email}{client.phone ? ` · ${client.phone}` : ''}{client.company ? ` · ${client.company}` : ''}</small></span></div></td>
+              <td><span className={`admin-status ${statusClass(client)}`}><i />{statusLabel(client)}</span></td>
               <td>{formatDate(client.created_at)}</td>
-              <td><button type="button" className="admin-transfer-button" onClick={() => { setTransferClient(client); setNotice(null) }}><ArrowRightLeft size={14} /> Transfer / sell access</button></td>
-              <td><button type="button" className="admin-archive-button" onClick={() => void toggleArchive(client)} aria-label={`${client.status === 'archived' ? 'Restore' : 'Archive'} ${client.name}`} title={client.status === 'archived' ? 'Restore client' : 'Archive client'}>{client.status === 'archived' ? <Check size={15} /> : <X size={15} />}</button></td>
+              <td><a className="admin-transfer-button" href={`/admin/clients/${client.id}`}><Eye size={14} /> View workspace</a></td>
+              <td><button type="button" className="admin-archive-button admin-view-button" onClick={() => { setSelected(client); setNotice(null) }} aria-label={`View and edit ${client.name}`} title="View / edit"><Eye size={15} /></button></td>
             </tr>)}
           </tbody></table>
           {visibleClients.length === 0 && <div className="admin-empty"><span><CircleUserRound size={20} /></span><strong>{search ? 'No matching clients' : 'Your client list is ready'}</strong><p>{search ? 'Try a different name, email, or phone number.' : 'Add your first client to create a workspace record. They will activate their single account using the email you enter.'}</p>{!search && <button type="button" className="admin-primary" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add client</button>}</div>}
@@ -168,11 +198,67 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
       </div>
     </section>
 
-    {createOpen && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreateOpen(false) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-create-title"><button className="admin-modal-close" type="button" onClick={() => setCreateOpen(false)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><Users size={18} /></span><span className="admin-eyebrow">CLIENT DIRECTORY</span><h2 id="admin-create-title">Add a client</h2><p>Create one client record. They will use this email to register their single client login.</p><form className="admin-form" onSubmit={createClientRecord}><label>Client name<input name="name" autoComplete="name" required minLength={2} maxLength={120} placeholder="e.g. Morgan Lee" /></label><label>Client email<input name="email" type="email" autoComplete="email" required maxLength={320} placeholder="morgan@company.com" /></label><label>Phone <span>(optional)</span><input name="phone" type="tel" autoComplete="tel" maxLength={40} placeholder="+1 555 0100" /></label><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><Plus size={15} /> Create client</>}</button></div></form></section></div>}
+    {createOpen && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreateOpen(false) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-create-title"><button className="admin-modal-close" type="button" onClick={() => setCreateOpen(false)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><Users size={18} /></span><span className="admin-eyebrow">CLIENT DIRECTORY</span><h2 id="admin-create-title">Add a client</h2><p>Creates the client record and its login together. You will see the password right after.</p><form className="admin-form" onSubmit={createClientRecord}><label>Client name<input name="name" autoComplete="off" required minLength={2} maxLength={120} placeholder="e.g. Morgan Lee" /></label><label>Client email (their login)<input name="email" type="email" autoComplete="off" required maxLength={320} placeholder="morgan@company.com" /></label><label>Phone <span>(optional)</span><input name="phone" type="tel" autoComplete="off" maxLength={40} placeholder="+63 900 000 0000" /></label><label>Company / event name <span>(optional)</span><input name="company" autoComplete="off" maxLength={160} /></label><label>Password <span>(leave blank to auto-generate)</span><input name="password" type="text" autoComplete="off" minLength={8} maxLength={72} placeholder="At least 8 characters" /></label><label>Internal notes <span>(optional)</span><input name="notes" autoComplete="off" maxLength={500} /></label><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><Plus size={15} /> Create client + login</>}</button></div></form></section></div>}
 
     {transferClient && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setTransferClient(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-transfer-title"><button className="admin-modal-close" type="button" onClick={() => setTransferClient(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon transfer"><ArrowRightLeft size={18} /></span><span className="admin-eyebrow">ACCOUNT HANDOFF</span><h2 id="admin-transfer-title">Transfer {transferClient.name}</h2><p>Move this client portal and its existing data to the recipient’s email. A new login is linked after the recipient signs up and verifies that address.</p><form className="admin-form" onSubmit={transferAccount}><label>Recipient account email<input name="email" type="email" autoComplete="email" required maxLength={320} defaultValue={transferClient.email} placeholder="recipient@company.com" /></label><div className="admin-transfer-warning"><ShieldCheck size={15} /><span>This immediately removes the current login’s access. The recipient gets access after verification; a login already linked to another client cannot be assigned twice.</span></div><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setTransferClient(null)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><ArrowRightLeft size={15} /> Transfer access</>}</button></div></form></section></div>}
+    {created && <div className="admin-modal-backdrop"><section className="admin-modal" role="dialog" aria-modal="true"><button className="admin-modal-close" type="button" onClick={() => setCreated(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><KeyRound size={18} /></span><span className="admin-eyebrow">CLIENT LOGIN READY</span><h2>{created.client.name}</h2><p>Share these sign-in details with your client. You can reopen the client any time to set a new password.</p><Credentials email={created.client.email} password={created.password} /><div className="admin-modal-actions"><button type="button" className="admin-primary" onClick={() => setCreated(null)}>Done</button></div></section></div>}
+
+    {selected && <ClientDrawer key={selected.id} client={selected} busy={busy} password={passwords[selected.id]} events={events.filter((e) => e.client_id === selected.id)} registrations={registrations} onClose={() => setSelected(null)} onSave={saveClient} onSetPassword={(custom) => void setPassword(selected, custom)} onSetActive={(active) => void setActive(selected, active)} onTransfer={() => { setTransferClient(selected); setSelected(null) }} />}
   </main>
 }
+
+function Credentials({ email, password }: { email: string; password: string }) {
+  const [copied, setCopied] = useState(false)
+  const text = `Email: ${email}\nPassword: ${password}`
+  return <div className="admin-credentials"><div><small>EMAIL</small><code>{email}</code></div><div><small>PASSWORD</small><code>{password}</code></div><button type="button" className="admin-secondary" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800) }}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy both</>}</button></div>
+}
+
+function ClientDrawer({ client, busy, password, events, registrations, onClose, onSave, onSetPassword, onSetActive, onTransfer }: {
+  client: Client; busy: boolean; password?: string; events: EventRow[]; registrations: { event_id: string }[]
+  onClose: () => void; onSave: (e: FormEvent<HTMLFormElement>) => void; onSetPassword: (custom: string) => void; onSetActive: (active: boolean) => void; onTransfer: () => void
+}) {
+  const [custom, setCustom] = useState('')
+  const deactivated = client.status === 'deactivated'
+  const guestCount = (eventId: string) => registrations.filter((r) => r.event_id === eventId).length
+  return <div className="admin-drawer-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}><aside className="admin-drawer" role="dialog" aria-modal="true" aria-label={`${client.name} details`}>
+    <header><div><span className="admin-eyebrow">CLIENT DETAILS</span><h2>{client.name}</h2><span className={`admin-status ${statusClass(client)}`}><i />{statusLabel(client)}</span></div><button type="button" className="admin-modal-close" onClick={onClose} aria-label="Close"><X size={17} /></button></header>
+
+    <form className="admin-form" onSubmit={onSave}>
+      <h3>Profile</h3>
+      <label>Name<input name="name" defaultValue={client.name} required minLength={2} maxLength={120} /></label>
+      <label>Email (login)<input name="email" type="email" defaultValue={client.email} required maxLength={320} /></label>
+      <label>Phone<input name="phone" defaultValue={client.phone ?? ''} maxLength={40} /></label>
+      <label>Company / event name<input name="company" defaultValue={client.company ?? ''} maxLength={160} /></label>
+      <label>Internal notes<input name="notes" defaultValue={client.notes ?? ''} maxLength={500} /></label>
+      <button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : 'Save changes'}</button>
+    </form>
+
+    <section className="admin-drawer-section"><h3>Login & password</h3>
+      {password ? <Credentials email={client.email} password={password} /> : <p className="admin-hint">{client.linked_user_id ? 'Passwords are stored as secure hashes, so an existing one cannot be read back. Set a new one below and it will be shown here.' : 'This client has no login yet. Set a password to create it.'}</p>}
+      <div className="admin-inline-form"><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="New password (blank = auto-generate)" minLength={8} maxLength={72} aria-label="New password" /><button type="button" className="admin-secondary" disabled={busy} onClick={() => { onSetPassword(custom.trim()); setCustom('') }}><KeyRound size={14} /> {client.linked_user_id ? 'Set / reset password' : 'Create login'}</button></div>
+    </section>
+
+    <section className="admin-drawer-section"><h3>Events ({events.length})</h3>
+      {events.length === 0 ? <p className="admin-hint">No events yet.</p> : <ul className="admin-event-list">{events.map((e) => <li key={e.id}><strong>{e.title}</strong><small>{e.event_date ? formatDate(e.event_date) : 'No date'} · {e.status} · {guestCount(e.id)} guest{guestCount(e.id) === 1 ? '' : 's'}</small></li>)}</ul>}
+    </section>
+
+    <section className="admin-drawer-section"><h3>Account control</h3>
+      <p className="admin-hint">{deactivated ? 'This account is deactivated and cannot sign in. Events and guest data are kept.' : 'After the event ends, deactivate the account to block sign-in. You can reactivate it any time.'}</p>
+      <div className="admin-drawer-actions">
+        <button type="button" className={deactivated ? 'admin-primary' : 'admin-danger'} disabled={busy} onClick={() => onSetActive(deactivated)}><Power size={14} /> {deactivated ? 'Reactivate account' : 'Deactivate account'}</button>
+        <a className="admin-secondary" href={`/admin/clients/${client.id}`}><Eye size={14} /> View workspace</a>
+        <button type="button" className="admin-secondary" onClick={onTransfer}><ArrowRightLeft size={14} /> Transfer to a new email</button>
+      </div>
+    </section>
+
+    <section className="admin-drawer-section admin-meta"><h3>Record</h3>
+      <dl><dt>Added</dt><dd>{formatDate(client.created_at)}</dd><dt>Last updated</dt><dd>{client.updated_at ? formatDate(client.updated_at) : '—'}</dd><dt>Deactivated</dt><dd>{client.deactivated_at ? formatDate(client.deactivated_at) : '—'}</dd><dt>Login linked</dt><dd>{client.linked_user_id ? 'Yes' : 'No'}</dd><dt>Client ID</dt><dd>{client.id}</dd></dl>
+    </section>
+  </aside></div>
+}
+
+function statusClass(c: Client) { return c.status === 'deactivated' ? 'archived' : c.status === 'archived' ? 'archived' : c.linked_user_id ? 'active' : 'pending' }
+function statusLabel(c: Client) { return c.status === 'deactivated' ? 'Deactivated' : c.status === 'archived' ? 'Archived' : c.linked_user_id ? 'Active account' : 'No login yet' }
 
 function initials(value: string) {
   return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'HZ'

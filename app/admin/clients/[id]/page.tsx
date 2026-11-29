@@ -1,0 +1,48 @@
+import { notFound, redirect } from 'next/navigation'
+import Link from 'next/link'
+import ClientWorkspace from '@/components/client-workspace'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export const dynamic = 'force-dynamic'
+
+export default async function ViewClientWorkspace({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const { data: role } = await supabase.rpc('current_profile_role')
+  if (role !== 'owner') redirect('/')
+
+  // Owner is confirmed above, so read with the server key to bypass row-level rules
+  const admin = createAdminClient()
+
+  const { data: client } = await admin.from('clients')
+    .select('id, name, email, phone, status, linked_user_id, created_by, created_at').eq('id', id).maybeSingle()
+  if (!client) notFound()
+
+  const { data: events } = await admin.from('events')
+    .select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at')
+    .eq('client_id', id).order('event_date', { ascending: true })
+  const eventIds = (events ?? []).map((e) => e.id)
+  const { data: guests } = eventIds.length
+    ? await admin.from('registrations')
+        .select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at')
+        .in('event_id', eventIds).order('registered_at', { ascending: false })
+    : { data: [] }
+
+  return <>
+    <div style={{ position: 'sticky', top: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 18px', background: '#243c65', color: '#fff', fontSize: 12 }}>
+      <span>Owner view: you are looking at <strong>{client.name}</strong>’s workspace ({client.status}).</span>
+      <Link href="/admin" style={{ color: '#fff', textDecoration: 'underline', fontWeight: 600 }}>← Back to owner console</Link>
+    </div>
+    <ClientWorkspace
+      userId={user.id}
+      profile={{ id: client.linked_user_id ?? user.id, display_name: client.name, email: client.email, role: 'client', client_id: client.id }}
+      clients={[client]}
+      events={events ?? []}
+      guests={guests ?? []}
+      creators={[]}
+    />
+  </>
+}
