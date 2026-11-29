@@ -1,3 +1,4 @@
+import { createAdminClient } from '@/lib/supabase/admin'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -19,9 +20,11 @@ export default async function AdminPage() {
   const { data: role, error: roleError } = await supabase.rpc('current_profile_role')
   if (roleError || role !== 'owner') redirect('/')
 
-  const [{ data: profile }, { data: clients }] = await Promise.all([
+  const [{ data: profile }, { data: clients }, { data: events }, { data: registrations }] = await Promise.all([
     supabase.from('profiles').select('display_name, email').eq('id', user.id).maybeSingle(),
-    supabase.from('clients').select('id, name, email, phone, status, linked_user_id, created_by, created_at').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id, name, email, phone, company, notes, status, linked_user_id, created_by, created_at, updated_at, deactivated_at').order('created_at', { ascending: false }),
+    supabase.from('events').select('id, client_id, title, event_date, status').order('event_date', { ascending: false }),
+    createAdminClient().from('registrations').select('event_id'),
   ])
 
   return <AdminPortal
@@ -29,5 +32,7 @@ export default async function AdminPage() {
     ownerName={profile?.display_name || 'HZ Digital'}
     ownerEmail={profile?.email || user.email || ''}
     initialClients={clients ?? []}
+    events={events ?? []}
+    registrations={registrations ?? []}
   />
 }
