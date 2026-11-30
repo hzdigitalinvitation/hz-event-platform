@@ -22,13 +22,18 @@ export default async function ViewClientWorkspace({ params }: { params: Promise<
   if (!client) notFound()
 
   const { data: events } = await admin.from('events')
-    .select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at')
+    .select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at, accent_color, celebrant_name')
     .eq('client_id', id).order('event_date', { ascending: true })
   const eventIds = (events ?? []).map((e) => e.id)
   const { data: guests } = eventIds.length
     ? await admin.from('registrations')
-        .select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at')
+        .select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at, party_size')
         .in('event_id', eventIds).order('registered_at', { ascending: false })
+    : { data: [] }
+  const { data: declines } = eventIds.length
+    ? await admin.from('rsvp_declines')
+        .select('id, event_id, guest_name, guest_email, created_at')
+        .in('event_id', eventIds).order('created_at', { ascending: false })
     : { data: [] }
 
   return <>
@@ -42,6 +47,7 @@ export default async function ViewClientWorkspace({ params }: { params: Promise<
       clients={[client]}
       events={events ?? []}
       guests={guests ?? []}
+      declines={declines ?? []}
       creators={[]}
     />
   </>

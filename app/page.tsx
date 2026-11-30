@@ -25,10 +25,10 @@ export default async function Page() {
   if (profileData.role === 'owner') redirect('/admin')
 
   const profile = { ...profileData, role: profileData.role as 'owner' | 'client' }
-  const [clientsResult, eventsResult, guestsResult, creatorsResult] = await Promise.all([
+  const [clientsResult, eventsResult, guestsResult, creatorsResult, declinesResult] = await Promise.all([
     supabase.from('clients').select('id, name, email, phone, status, linked_user_id, created_by, created_at').order('created_at', { ascending: false }),
-    supabase.from('events').select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at').order('event_date', { ascending: true }),
-    supabase.from('registrations').select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at').order('registered_at', { ascending: false }),
+    supabase.from('events').select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at, accent_color, celebrant_name').order('event_date', { ascending: true }),
+    supabase.from('registrations').select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at, party_size').order('registered_at', { ascending: false }),
     profile.role === 'owner'
       ? supabase.from('profiles').select('id, display_name, email')
       : Promise.resolve({ data: [], error: null }),
@@ -40,6 +40,7 @@ export default async function Page() {
     clients={clientsResult.data ?? []}
     events={eventsResult.data ?? []}
     guests={guestsResult.data ?? []}
+    declines={declinesResult.data ?? []}
     creators={creatorsResult.data ?? []}
   />
 }
