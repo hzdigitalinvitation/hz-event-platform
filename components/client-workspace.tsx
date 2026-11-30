@@ -100,6 +100,10 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
       status: form.get('status') === 'published' ? 'published' : 'draft',
       celebrant_name: String(form.get('celebrant_name') ?? '').trim() || null,
       icon_display: ['celebrant', 'event', 'initials'].includes(String(form.get('icon_display'))) ? String(form.get('icon_display')) : 'celebrant',
+      accent_color: (() => { const hex = normalizeHex(String(form.get('accent_color') ?? '')); return hex ? ensureAccessible(hex, [themeForType(String(form.get('event_type') ?? 'Other'), String(form.get('theme_style') ?? 'auto')).bg]).hex : null })(),
+      venue_address: String(form.get('venue_address') ?? '').trim() || null,
+      occasion_label: String(form.get('occasion_label') ?? '').trim() || null,
+      theme_style: ['kiddie', 'boho', 'cartoon'].includes(String(form.get('theme_style'))) ? String(form.get('theme_style')) : null,
     }
     const { error } = await supabase.from('events').insert(payload)
     setSaving(false)
