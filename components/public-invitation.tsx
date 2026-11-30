@@ -1,14 +1,16 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
-import { CalendarDays, Check, Clock3, MapPin, TicketCheck } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
+import { CalendarDays, Check, ChevronDown, Clock3, MapPin, TicketCheck } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { createClient } from '@/lib/supabase/client'
 
 type PublicEvent = { id: string; title: string; slug: string; description: string; event_type: string; event_date: string; event_time: string; venue: string; capacity: number; registered_count: number }
 type Ticket = { ticket_code: string; guest_name: string; event_title: string; event_date: string; event_time: string; venue: string }
 
-export default function PublicInvitation({ event }: { event: PublicEvent }) {
+type IconDisplay = 'celebrant' | 'event' | 'initials'
+
+export default function PublicInvitation({ event, celebrantName, iconDisplay }: { event: PublicEvent; celebrantName?: string | null; iconDisplay?: string | null }) {
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
