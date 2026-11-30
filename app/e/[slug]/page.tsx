@@ -22,9 +22,19 @@ export default async function InvitationPage({ params }: { params: Promise<{ slu
   const { data: displayPreference } = await createAdminClient()
     .from('events')
     .select('celebrant_name, icon_display').eq('id', event.id).maybeSingle()
-  const invitationExtras = {
-    ...extras,
-    icon_display: displayPreference?.icon_display ?? 'event',
-  }
-  return <PublicInvitation event={event} celebrantName={extra?.celebrant_name ?? null} iconDisplay={extra?.icon_display ?? null} accentColor={extra?.accent_color ?? null} venueAddress={extra?.venue_address ?? null} occasionLabel={extra?.occasion_label ?? null} themeStyle={extra?.theme_style ?? null} />
+const invitationExtras = {
+  ...extras,
+  celebrant_name: displayPreference?.celebrant_name ?? extras.celebrant_name ?? null,
+  icon_display: displayPreference?.icon_display ?? 'event',
+}
+
+return <PublicInvitation
+  event={event}
+  celebrantName={invitationExtras.celebrant_name ?? null}
+  iconDisplay={invitationExtras.icon_display ?? null}
+  accentColor={invitationExtras.accent_color ?? null}
+  venueAddress={invitationExtras.venue_address ?? null}
+  occasionLabel={invitationExtras.occasion_label ?? null}
+  themeStyle={invitationExtras.theme_style ?? null}
+/>
 }
