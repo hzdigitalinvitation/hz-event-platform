@@ -939,3 +939,40 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .accent-hex input { min-height: 44px; padding: 0 12px; border: 1px solid #dfe4eb; border-radius: 8px; font-size: 14px; }
 .accent-hint { margin: 0; font-size: 13px; color: #8a5a14; }
 .accent-preview { display: inline-grid; place-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; color: #fff; font: 700 14px Arial, sans-serif; justify-self: start; }
+
+
+/* ===== Workspace layout v2: fixed app shell, compact spacing ===== */
+.workspace-shell { height: 100vh; height: var(--ws-h, 100dvh); min-height: 0; overflow: hidden; }
+.workspace-sidebar { height: 100%; min-height: 0; overflow-y: auto; padding-top: 14px; }
+.workspace-brand { height: 40px; margin-bottom: 12px; }
+.workspace-switcher { min-height: 48px; margin-bottom: 14px; }
+.workspace-help { display: none; }
+.workspace-main { height: 100%; min-height: 0; overflow: hidden; }
+.workspace-topbar { position: static; height: 56px; flex: 0 0 56px; }
+.workspace-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 18px 24px 24px; }
+.workspace-page { gap: 12px; }
+.workspace-welcome, .workspace-page-heading { padding: 0; }
+.workspace-welcome h2, .workspace-page-heading h2 { margin: 4px 0 2px; font-size: 20px; }
+.workspace-welcome .workspace-primary { display: none; }
+.workspace-stats { gap: 10px; }
+.workspace-stat { min-height: 0; padding: 12px 14px; }
+.workspace-stat > strong { margin-top: 2px; font-size: 22px; }
+.workspace-stat > small { display: none; }
+.workspace-dashboard-grid { gap: 12px; }
+.workspace-upcoming, .workspace-quick-card { min-height: 0; }
+.workspace-quick-card { padding: 14px 16px; }
+.workspace-signout-form { display: contents; }
+.workspace-signout { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #dfe4eb; border-radius: 8px; background: #fff; color: #475367; cursor: pointer; }
+.workspace-signout:hover { background: #f8f9fb; }
+@media (max-width: 640px) {
+  .workspace-topbar { height: 52px; flex-basis: 52px; }
+  .workspace-content { padding: 12px 12px 16px; }
+  .workspace-page { gap: 10px; }
+  .workspace-welcome p { display: none; }
+  .workspace-welcome h2, .workspace-page-heading h2 { font-size: 18px; }
+  .workspace-stats { gap: 8px; }
+  .workspace-stat { min-height: 0; padding: 10px 12px; }
+  .workspace-stat-label > span { width: 24px; height: 24px; }
+  .workspace-quick-card { display: none; }
+  .workspace-actions { gap: 6px; }
+}

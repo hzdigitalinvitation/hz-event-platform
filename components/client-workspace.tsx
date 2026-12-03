@@ -61,11 +61,6 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
 
   useEffect(() => { setEvents(initialEvents); setClients(initialClients); setGuests(initialGuests) }, [initialClients, initialEvents, initialGuests])
 
-  async function signOut() {
-    await supabase.auth.signOut()
-    window.location.assign('/login')
-  }
-
   async function createClientRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSaving(true)
@@ -159,10 +154,10 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
       <div className="workspace-switcher"><span className="workspace-switch-mark">{owner ? 'H' : (client?.name ?? profile.display_name ?? 'C').slice(0, 1).toUpperCase()}</span><span><strong>{owner ? 'HZ Digital Inc.' : client?.name ?? 'Client workspace'}</strong><small>{owner ? 'Workspace owner' : 'Client portal'}</small></span><ChevronDown size={15} /></div>
       <div className="workspace-nav-label">WORKSPACE</div>
       <nav className="workspace-nav" aria-label="Workspace navigation">{nav.filter((item) => item.label !== 'Clients' || owner).map(({ label, icon: Icon }) => <button key={label} className={`workspace-nav-item ${tab === label ? 'active' : ''}`} onClick={() => { setTab(label); setQuery(''); setMobileNav(false) }}><Icon size={17} /><span>{label}</span>{label === 'Events' && <small>{events.length}</small>}{label === 'Clients' && <small>{clients.length}</small>}</button>)}</nav>
-      <div className="workspace-sidebar-bottom"><div className="workspace-help"><CircleHelp size={17} /><strong>Need a hand?</strong><p>Your event workspace keeps planning and check-in in one place.</p></div><button className="workspace-account" onClick={signOut}><span className="workspace-avatar">{initials(profile.display_name || profile.email)}</span><span><strong>{profile.display_name || profile.email.split('@')[0]}</strong><small>{profile.email}</small></span><LogOut size={16} /></button></div>
+      <div className="workspace-sidebar-bottom"><div className="workspace-help"><CircleHelp size={17} /><strong>Need a hand?</strong><p>Your event workspace keeps planning and check-in in one place.</p></div><form action="/auth/signout" method="post" className="workspace-signout-form"><button className="workspace-account" type="submit" aria-label="Sign out"><span className="workspace-avatar">{initials(profile.display_name || profile.email)}</span><span><strong>{profile.display_name || profile.email.split('@')[0]}</strong><small>{profile.email}</small></span><LogOut size={16} /></button></form></div>
     </aside>
     <main className="workspace-main">
-      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions"><span className="workspace-date"><span className="workspace-online-dot" /> Connected to Supabase</span><button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> New event</button></div></header>
+      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions"><span className="workspace-date"><span className="workspace-online-dot" /> Connected to Supabase</span><button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> New event</button><form action="/auth/signout" method="post"><button className="workspace-signout" type="submit" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></header>
       <div className="workspace-content">
         {notice && <div className="workspace-notice" role="status">{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}><X size={15} /></button></div>}
         {!owner && !profile.client_id ? <section className="workspace-onboarding"><span className="workspace-onboarding-icon"><Users size={23} /></span><div className="workspace-eyebrow">CLIENT ACCESS</div><h2>Your account is not linked yet</h2><p>Ask HZ Digital to add your email to a client workspace. Once your email is verified, you’ll have access to that client’s data.</p></section> : <>

@@ -36,8 +36,8 @@ export default async function ViewClientWorkspace({ params }: { params: Promise<
         .in('event_id', eventIds).order('created_at', { ascending: false })
     : { data: [] }
 
-  return <>
-    <div style={{ position: 'sticky', top: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 18px', background: '#243c65', color: '#fff', fontSize: 12 }}>
+  return <div style={{ '--ws-h': 'calc(100dvh - 38px)' } as React.CSSProperties}>
+    <div style={{ height: 38, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0 18px', background: '#243c65', color: '#fff', fontSize: 12 }}>
       <span>Owner view: you are looking at <strong>{client.name}</strong>’s workspace ({client.status}).</span>
       <Link href="/admin" style={{ color: '#fff', textDecoration: 'underline', fontWeight: 600 }}>← Back to owner console</Link>
     </div>
@@ -50,5 +50,5 @@ export default async function ViewClientWorkspace({ params }: { params: Promise<
       declines={declines ?? []}
       creators={[]}
     />
-  </>
+  </div>
 }
