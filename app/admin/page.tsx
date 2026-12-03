@@ -20,12 +20,18 @@ export default async function AdminPage() {
   const { data: role, error: roleError } = await supabase.rpc('current_profile_role')
   if (roleError || role !== 'owner') redirect('/')
 
-  const [{ data: profile }, { data: clients }, { data: events }, { data: registrations }] = await Promise.all([
+  const [{ data: profile }, { data: clients }, { data: events }, { data: registrations }, { data: signups }] = await Promise.all([
     supabase.from('profiles').select('display_name, email').eq('id', user.id).maybeSingle(),
     supabase.from('clients').select('id, name, email, phone, company, notes, status, linked_user_id, created_by, created_at, updated_at, deactivated_at').order('created_at', { ascending: false }),
     supabase.from('events').select('id, client_id, title, event_date, status').order('event_date', { ascending: false }),
     createAdminClient().from('registrations').select('event_id'),
+    // people who signed up on their own and are not attached to a client yet (owner is confirmed above)
+    createAdminClient().from('profiles').select('id, display_name, email, created_at').or('role.is.null,role.neq.owner').is('client_id', null).order('created_at', { ascending: false }),
   ])
+
+  // hide anyone who already has a client record with the same email
+  const taken = new Set((clients ?? []).map((client) => client.email.toLowerCase()))
+  const pending = (signups ?? []).filter((person) => !taken.has((person.email ?? '').toLowerCase()))
 
   return <AdminPortal
     ownerId={user.id}
@@ -34,5 +40,6 @@ export default async function AdminPage() {
     initialClients={clients ?? []}
     events={events ?? []}
     registrations={registrations ?? []}
+    pending={pending}
   />
 }
