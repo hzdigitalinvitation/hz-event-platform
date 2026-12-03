@@ -976,3 +976,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .workspace-quick-card { display: none; }
   .workspace-actions { gap: 6px; }
 }
+
+
+/* ===== Owner console: new sign-ups waiting for activation ===== */
+.admin-pending { margin-bottom: 14px; border-color: #e3d9c3; background: #fffdf8; }
+.admin-pending-list { margin: 0; padding: 0 20px 14px; list-style: none; display: grid; gap: 8px; }
+.admin-pending-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #efe7d3; border-radius: 10px; background: #fff; }
+.admin-pending-list li > span:nth-child(2) { min-width: 0; display: grid; flex: 1; gap: 2px; }
+.admin-pending-list strong { font-size: 13px; color: #202b3d; }
+.admin-pending-list small { overflow: hidden; font-size: 12px; color: #7f8998; text-overflow: ellipsis; white-space: nowrap; }

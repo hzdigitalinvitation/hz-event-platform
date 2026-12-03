@@ -22,6 +22,8 @@ type Client = {
 
 type EventRow = { id: string; client_id: string; title: string; event_date: string | null; status: string }
 
+type PendingSignup = { id: string; display_name: string | null; email: string; created_at: string }
+
 type Props = {
   ownerId: string
   ownerName: string
@@ -29,9 +31,10 @@ type Props = {
   initialClients: Client[]
   events: EventRow[]
   registrations: { event_id: string }[]
+  pending?: PendingSignup[]
 }
 
-export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialClients, events, registrations }: Props) {
+export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialClients, events, registrations, pending: initialPending = [] }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [clients, setClients] = useState(initialClients)
@@ -41,7 +44,9 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
   const [transferClient, setTransferClient] = useState<Client | null>(null)
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState<Client | null>(null)
-  const [created, setCreated] = useState<{ client: Client; password: string } | null>(null)
+  const [created, setCreated] = useState<{ client: Client; password: string | null } | null>(null)
+  const [pending, setPending] = useState(initialPending)
+  useEffect(() => setPending(initialPending), [initialPending])
   const [passwords, setPasswords] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
@@ -74,9 +79,23 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     setBusy(false)
     if (error) { setNotice({ type: 'error', text: error }); return }
     applyClient(data.client)
-    setPasswords((current) => ({ ...current, [data.client.id]: data.password }))
+    if (data.password) setPasswords((current) => ({ ...current, [data.client.id]: data.password }))
+    setPending((current) => current.filter((p) => p.email.toLowerCase() !== data.client.email.toLowerCase()))
     setCreateOpen(false)
-    setCreated({ client: data.client, password: data.password })
+    setCreated({ client: data.client, password: data.password ?? null })
+    router.refresh()
+  }
+
+  async function activateSignup(person: PendingSignup) {
+    if (busy) return
+    setBusy(true)
+    setNotice(null)
+    const { data, error } = await api('/api/admin/clients', 'POST', { name: person.display_name || person.email.split('@')[0], email: person.email })
+    setBusy(false)
+    if (error) { setNotice({ type: 'error', text: error }); return }
+    applyClient(data.client)
+    setPending((current) => current.filter((p) => p.id !== person.id))
+    setCreated({ client: data.client, password: null })
     router.refresh()
   }
 
@@ -179,6 +198,10 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
           <article className="admin-stat"><span className="admin-stat-icon gold"><KeyRound size={17} /></span><div><small>ACCOUNTS LINKED</small><strong>{linkedCount}</strong><span>One login per client</span></div></article>
         </div>
 
+        {pending.length > 0 && <section className="admin-card admin-pending"><div className="admin-card-heading"><div><span>WAITING FOR ACTIVATION</span><h3>New sign-ups ({pending.length})</h3><p>These people created a login on their own. Activate them to give access to a client workspace.</p></div></div>
+          <ul className="admin-pending-list">{pending.map((person) => <li key={person.id}><span className="admin-client-avatar">{initials(person.display_name || person.email)}</span><span><strong>{person.display_name || person.email.split('@')[0]}</strong><small>{person.email} · signed up {formatDate(person.created_at)}</small></span><button type="button" className="admin-primary" disabled={busy} onClick={() => void activateSignup(person)}><Check size={14} /> Activate</button></li>)}</ul>
+        </section>}
+
         <section className="admin-card">
           <div className="admin-card-heading"><div><span>DIRECTORY</span><h3>All client accounts</h3><p>Client records, portal status, and account handoff controls.</p></div><label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients" aria-label="Search clients" /></label></div>
           <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>CLIENT</th><th>PORTAL ACCESS</th><th>ADDED</th><th>ACCOUNT CONTROL</th><th /></tr></thead><tbody>
@@ -201,7 +224,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     {createOpen && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreateOpen(false) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-create-title"><button className="admin-modal-close" type="button" onClick={() => setCreateOpen(false)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><Users size={18} /></span><span className="admin-eyebrow">CLIENT DIRECTORY</span><h2 id="admin-create-title">Add a client</h2><p>Creates the client record and its login together. You will see the password right after.</p><form className="admin-form" onSubmit={createClientRecord}><label>Client name<input name="name" autoComplete="off" required minLength={2} maxLength={120} placeholder="e.g. Morgan Lee" /></label><label>Client email (their login)<input name="email" type="email" autoComplete="off" required maxLength={320} placeholder="morgan@company.com" /></label><label>Phone <span>(optional)</span><input name="phone" type="tel" autoComplete="off" maxLength={40} placeholder="+63 900 000 0000" /></label><label>Company / event name <span>(optional)</span><input name="company" autoComplete="off" maxLength={160} /></label><label>Password <span>(leave blank to auto-generate)</span><input name="password" type="text" autoComplete="off" minLength={8} maxLength={72} placeholder="At least 8 characters" /></label><label>Internal notes <span>(optional)</span><input name="notes" autoComplete="off" maxLength={500} /></label><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><Plus size={15} /> Create client + login</>}</button></div></form></section></div>}
 
     {transferClient && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setTransferClient(null) }}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-transfer-title"><button className="admin-modal-close" type="button" onClick={() => setTransferClient(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon transfer"><ArrowRightLeft size={18} /></span><span className="admin-eyebrow">ACCOUNT HANDOFF</span><h2 id="admin-transfer-title">Transfer {transferClient.name}</h2><p>Move this client portal and its existing data to the recipient’s email. A new login is linked after the recipient signs up and verifies that address.</p><form className="admin-form" onSubmit={transferAccount}><label>Recipient account email<input name="email" type="email" autoComplete="email" required maxLength={320} defaultValue={transferClient.email} placeholder="recipient@company.com" /></label><div className="admin-transfer-warning"><ShieldCheck size={15} /><span>This immediately removes the current login’s access. The recipient gets access after verification; a login already linked to another client cannot be assigned twice.</span></div><div className="admin-modal-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setTransferClient(null)}>Cancel</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? <LoaderCircle className="admin-spinner" size={15} /> : <><ArrowRightLeft size={15} /> Transfer access</>}</button></div></form></section></div>}
-    {created && <div className="admin-modal-backdrop"><section className="admin-modal" role="dialog" aria-modal="true"><button className="admin-modal-close" type="button" onClick={() => setCreated(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><KeyRound size={18} /></span><span className="admin-eyebrow">CLIENT LOGIN READY</span><h2>{created.client.name}</h2><p>Share these sign-in details with your client. You can reopen the client any time to set a new password.</p><Credentials email={created.client.email} password={created.password} /><div className="admin-modal-actions"><button type="button" className="admin-primary" onClick={() => setCreated(null)}>Done</button></div></section></div>}
+    {created && <div className="admin-modal-backdrop"><section className="admin-modal" role="dialog" aria-modal="true"><button className="admin-modal-close" type="button" onClick={() => setCreated(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><KeyRound size={18} /></span><span className="admin-eyebrow">CLIENT LOGIN READY</span><h2>{created.client.name}</h2>{created.password ? <><p>Share these sign-in details with your client. You can reopen the client any time to set a new password.</p><Credentials email={created.client.email} password={created.password} /></> : <p>{created.client.email} is now linked to this client workspace. They sign in with the password they chose when they signed up. You can set a new one any time from the client’s details.</p>}<div className="admin-modal-actions"><button type="button" className="admin-primary" onClick={() => setCreated(null)}>Done</button></div></section></div>}
 
     {selected && <ClientDrawer key={selected.id} client={selected} busy={busy} password={passwords[selected.id]} events={events.filter((e) => e.client_id === selected.id)} registrations={registrations} onClose={() => setSelected(null)} onSave={saveClient} onSetPassword={(custom) => void setPassword(selected, custom)} onSetActive={(active) => void setActive(selected, active)} onTransfer={() => { setTransferClient(selected); setSelected(null) }} />}
   </main>

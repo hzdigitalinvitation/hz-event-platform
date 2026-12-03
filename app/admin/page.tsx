@@ -20,18 +20,26 @@ export default async function AdminPage() {
   const { data: role, error: roleError } = await supabase.rpc('current_profile_role')
   if (roleError || role !== 'owner') redirect('/')
 
-  const [{ data: profile }, { data: clients }, { data: events }, { data: registrations }, { data: signups }] = await Promise.all([
+  const admin = createAdminClient()
+  const [{ data: profile }, { data: clients }, { data: events }, { data: registrations }, { data: authList }] = await Promise.all([
     supabase.from('profiles').select('display_name, email').eq('id', user.id).maybeSingle(),
     supabase.from('clients').select('id, name, email, phone, company, notes, status, linked_user_id, created_by, created_at, updated_at, deactivated_at').order('created_at', { ascending: false }),
     supabase.from('events').select('id, client_id, title, event_date, status').order('event_date', { ascending: false }),
-    createAdminClient().from('registrations').select('event_id'),
-    // people who signed up on their own and are not attached to a client yet (owner is confirmed above)
-    createAdminClient().from('profiles').select('id, display_name, email, created_at').or('role.is.null,role.neq.owner').is('client_id', null).order('created_at', { ascending: false }),
+    admin.from('registrations').select('event_id'),
+    admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
   ])
 
-  // hide anyone who already has a client record with the same email
-  const taken = new Set((clients ?? []).map((client) => client.email.toLowerCase()))
-  const pending = (signups ?? []).filter((person) => !taken.has((person.email ?? '').toLowerCase()))
+  const linkedIds = new Set((clients ?? []).map((client) => client.linked_user_id).filter(Boolean))
+  const clientEmails = new Set((clients ?? []).map((client) => client.email.toLowerCase()))
+  const pending = (authList?.users ?? [])
+    .filter((account) => account.id !== user.id && account.email && !linkedIds.has(account.id) && !clientEmails.has(account.email.toLowerCase()))
+    .map((account) => ({
+      id: account.id,
+      display_name: (account.user_metadata?.display_name ?? account.user_metadata?.full_name ?? null) as string | null,
+      email: account.email as string,
+      created_at: account.created_at,
+    }))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
 
   return <AdminPortal
     ownerId={user.id}
