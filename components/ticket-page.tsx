@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { formatTime } from '@/lib/format'
 import { ArrowLeft, CalendarDays, MapPin, Printer, TicketCheck } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 
