@@ -172,18 +172,13 @@ function sortIcon(key: SortKey) {
 
 
   function toggleGroup(eventId: string) {
-  setCollapsed((current) => {
-    const next = new Set(current)
-    if (next.has(eventId)) next.delete(eventId)
-    else next.add(eventId)
-    return next
-  })
-}  setCollapsed((current) => {
-    const next = new Set(current)
-    next.has(eventId) ? next.delete(eventId) : next.add(eventId)
-    return next
-  })
-}
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(eventId)) next.delete(eventId)
+      else next.add(eventId)
+      return next
+    })
+  }
 
 
   async function updateEvent(eventId: string, status: string) {
@@ -235,7 +230,7 @@ function sortIcon(key: SortKey) {
       <div className="workspace-sidebar-bottom"><div className="workspace-help"><CircleHelp size={17} /><strong>Need a hand?</strong><p>Your event workspace keeps planning and check-in in one place.</p></div><form action="/auth/signout" method="post" className="workspace-signout-form"><button className="workspace-account" type="submit" aria-label="Sign out"><span className="workspace-avatar">{initials(profile.display_name || profile.email)}</span><span><strong>{profile.display_name || profile.email.split('@')[0]}</strong><small>{profile.email}</small></span><LogOut size={16} /></button></form></div>
     </aside>
     <main className="workspace-main">
-      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions"><span className="workspace-date"><span className="workspace-online-dot" /> Connected to Supabase</span><button className="workspace-primary" onClick={() => setDialog('event')} disabled={locked} title={locked ? 'Available after HZ Digital activates your account' : undefined}><Plus size={16} /> New event</button><form action="/auth/signout" method="post"><button className="workspace-signout" type="submit" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></header>
+      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions"><span className="workspace-date"><span className="workspace-online-dot" /> {owner ? 'Owner' : 'Client'} · Active</span><button className="workspace-primary" onClick={() => setDialog('event')} disabled={locked} title={locked ? 'Available after HZ Digital activates your account' : undefined}><Plus size={16} /> New event</button><form action="/auth/signout" method="post"><button className="workspace-signout" type="submit" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></header>
       <div className="workspace-content">
         {notice && <div className="workspace-notice" role="status">{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}><X size={15} /></button></div>}
         {!owner && !profile.client_id ? <section className="workspace-onboarding"><span className="workspace-onboarding-icon"><Users size={23} /></span><div className="workspace-eyebrow">CLIENT ACCESS</div><h2>Waiting for activation</h2><p>Your sign-up with {profile.email} was received. HZ Digital will activate your client workspace shortly. Reload this page once you’ve been told it’s ready.</p></section> : <>
