@@ -24,7 +24,7 @@ type Tab= 'Overview' | 'Events' | 'Clients' | 'Guests' | 'Check-in'
 type Props = { userId: string; profile: Profile; clients: Client[]; events: Event[]; guests: Guest[]; declines?: Decline[]; creators: Pick<Profile, 'id' | 'display_name' | 'email'>[] }
 
 const nav: { label: Tab; icon: typeof LayoutDashboard }[] = [
-  { label: 'Overview', icon: LayoutDashboard },
+  { label: 'Overview',  icon: LayoutDashboard },
   { label: 'Events', icon: CalendarDays },
   { label: 'Clients', icon: Users },
   { label: 'Guests', icon: ClipboardList },
