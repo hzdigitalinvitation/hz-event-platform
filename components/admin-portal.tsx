@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRightLeft, Building2, Check, CircleUserRound, Copy, DoorOpen, Eye, KeyRound, LoaderCircle, Plus, Power, Search, ShieldCheck, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import AppLogo from '@/components/app-logo'
 
 type Client = {
   id: string
@@ -174,7 +175,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
   return <main className="admin-shell">
     <aside className="admin-rail">
       <a className="admin-brand" href="/admin" aria-label="HZ Digital owner administration">
-        <span className="admin-brand-mark">HZ</span>
+        <AppLogo className="admin-brand-mark" />
         <span><strong>HZ DIGITAL</strong><small>OWNER CONSOLE</small></span>
       </a>
       <div className="admin-rail-label">MANAGEMENT</div>

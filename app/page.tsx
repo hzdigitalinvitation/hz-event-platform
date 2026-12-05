@@ -1,10 +1,14 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import AppLogo from '@/components/app-logo'
 import ClientWorkspace from '@/components/client-workspace'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams
+  const initialTab = tab === 'Events' || tab === 'Check-in' ? tab : undefined
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -19,7 +23,7 @@ export default async function Page() {
     .maybeSingle()
 
   if (profileError || !profileData) {
-    return <main className="workspace-load-error"><div className="workspace-brand-mark">HZ</div><h1>We couldn’t load your account</h1><p>Your sign-in worked, but the workspace profile is not available yet. Sign out and try again, or contact the workspace owner.</p><form action="/auth/signout" method="post"><button className="workspace-outline" type="submit">Sign out</button></form></main>
+    return <main className="workspace-load-error"><AppLogo className="workspace-brand-mark" size={52} /><h1>We couldn’t load your account</h1><p>Your sign-in worked, but the workspace profile is not available yet. Sign out and try again, or contact the workspace owner.</p><form action="/auth/signout" method="post"><button className="workspace-outline" type="submit">Sign out</button></form></main>
   }
 
   if (profileData.role === 'owner') redirect('/admin')
@@ -37,17 +41,37 @@ const [clientsResult, eventsResult, guestsResult, creatorsResult, declinesResult
     ? supabase.from('profiles').select('id, display_name, email')
     : Promise.resolve({ data: [], error: null }),
 
-  supabase.from('declines').select('id, event_id, guest_name, guest_email, created_at').order('created_at', { ascending: false }),
+  supabase.from('rsvp_declines').select('id, event_id, guest_name, guest_email, created_at').order('created_at', { ascending: false }),
 ])
 
+  const failedWorkspaceQueries = [
+    clientsResult.error && 'clients',
+    eventsResult.error && 'events',
+    guestsResult.error && 'guest registrations',
+    creatorsResult.error && 'workspace profiles',
+  ].filter(Boolean)
 
-  return <ClientWorkspace
-    userId={user.id}
-    profile={profile}
-    clients={clientsResult.data ?? []}
-    events={eventsResult.data ?? []}
-    guests={guestsResult.data ?? []}
-    declines={declinesResult.data ?? []}
-    creators={creatorsResult.data ?? []}
-  />
+  if (failedWorkspaceQueries.length > 0) {
+    return <main className="workspace-load-error">
+      <AppLogo className="workspace-brand-mark" size={52} />
+      <h1>We couldn’t load your workspace data</h1>
+      <p>We couldn’t load {failedWorkspaceQueries.join(', ')}. Please retry in a moment.</p>
+      <Link className="workspace-outline" href="/?tab=Events">Retry</Link>
+      <form action="/auth/signout" method="post"><button className="workspace-outline" type="submit">Sign out</button></form>
+    </main>
+  }
+
+  return <>
+    {declinesResult.error && <div className="workspace-load-warning" role="status">RSVP decline responses are temporarily unavailable. The rest of your workspace loaded.</div>}
+    <ClientWorkspace
+      userId={user.id}
+      profile={profile}
+      clients={clientsResult.data ?? []}
+      events={eventsResult.data ?? []}
+      guests={guestsResult.data ?? []}
+      declines={declinesResult.data ?? []}
+      creators={creatorsResult.data ?? []}
+      initialTab={initialTab}
+    />
+  </>
 }
