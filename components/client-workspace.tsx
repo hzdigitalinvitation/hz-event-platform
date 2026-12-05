@@ -265,8 +265,8 @@ function sortIcon(key: SortKey) {
   return <div className="workspace-shell">
     {mobileNav && <button className="workspace-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
     <aside className={`workspace-sidebar ${mobileNav ? 'is-open' : ''}`}>
-      <div className="workspace-brand"><AppLogo className="workspace-brand-mark" size={38} /><span><strong>EVENTS</strong><small>EVENT MANAGEMENT</small></span><button className="workspace-mobile-close" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button></div>
-      <div className="workspace-switcher"><span className="workspace-switch-mark">{owner ? 'H' : (client?.name ?? profile.display_name ?? 'C').slice(0, 1).toUpperCase()}</span><span><strong>{owner ? 'HZ Digital Inc.' : client?.name ?? 'Client workspace'}</strong><small>{owner ? 'Workspace owner' : 'Client portal'}</small></span><ChevronDown size={15} /></div>
+      <div className="workspace-brand"><AppLogo className="workspace-brand-mark" size={38} /><span><strong>HZ DIGITAL</strong><small>EVENT MANAGEMENT</small></span><button className="workspace-mobile-close" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button></div>
+      <div className="workspace-switcher"><span className="workspace-switch-mark">{owner ? 'H' : (client?.name ?? profile.display_name ?? 'C').slice(0, 1).toUpperCase()}</span><span><strong>{owner ? 'HZ Digital Inc.' : client?.name ?? 'Client workspace'}</strong><small>{owner ? 'Workspace owner' : 'Client portal'}</small></span></div>
       <div className="workspace-nav-label">WORKSPACE</div>
       <nav className="workspace-nav" aria-label="Workspace navigation">      {nav.filter((item) => (item.label !== 'Clients' || owner) && (!checkInOnly || item.label === 'Check-in')).map(({ label, icon: Icon }) => <button key={label} className={`workspace-nav-item ${tab === label ? 'active' : ''}`} onClick={() => { setTab(label); setQuery(''); setMobileNav(false) }}><Icon size={17} /><span>{label}</span>{label === 'Events' && <small>{events.length}</small>}{label === 'Clients' && <small>{clients.length}</small>}</button>)}</nav>
       <div className="workspace-sidebar-bottom"><div className="workspace-help"><CircleHelp size={17} /><strong>Need a hand?</strong><p>Your event workspace keeps planning and check-in in one place.</p></div><form action="/auth/signout" method="post" className="workspace-signout-form"><button className="workspace-account" type="submit" aria-label="Sign out"><span className="workspace-avatar">{initials(profile.display_name || profile.email)}</span><span><strong>{profile.display_name || profile.email.split('@')[0]}</strong><small>{profile.email}</small></span><LogOut size={16} /></button></form></div>
@@ -402,8 +402,61 @@ function sortIcon(key: SortKey) {
 function Overview({ owner, profile, clients, events, guests, onNewEvent, onTab }: { owner: boolean; profile: Profile; clients: Client[]; events: Event[]; guests: Guest[]; onNewEvent: () => void; onTab: (tab: Tab) => void }) {
   const upcoming = events.filter((event) => event.status === 'published').sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 4)
   const checkedIn = guests.filter((guest) => guest.checked_in_at).length
-  const stats = [{ label: 'Total events', value: events.length, icon: CalendarDays }, { label: owner ? 'Clients' : 'Registered guests', value: owner ? clients.length : guests.length, icon: owner ? Users : UserRound }, { label: 'Published events', value: events.filter((event) => event.status === 'published').length, icon: TicketCheck }, { label: 'Guests checked in', value: checkedIn, icon: CheckCircle2 }]
-  return <section className="workspace-page"><div className="workspace-welcome"><div><div className="workspace-eyebrow">{owner ? 'WORKSPACE OVERVIEW' : 'YOUR EVENT PORTAL'}</div><h2>{owner ? 'Your events, all in one place.' : `Welcome${profile.display_name ? `, ${profile.display_name.split(' ')[0]}` : ' back'}.`}</h2><p>{owner ? 'A live overview of clients, invitations, and guest arrivals.' : 'Keep an eye on your events and the people joining you.'}</p></div><button className="workspace-primary" onClick={onNewEvent}><Plus size={16} /> Create event</button></div><div className="workspace-stats">{stats.map(({ label, value, icon: Icon }) => <article key={label} className="workspace-stat"><div className="workspace-stat-label">{label}<span><Icon size={18} /></span></div><strong>{value.toLocaleString()}</strong><small>Current workspace totals</small></article>)}</div><div className="workspace-dashboard-grid"><section className="workspace-card workspace-upcoming"><div className="workspace-card-heading"><div><h3>Upcoming events</h3><p>Published invitations open for RSVP.</p></div><button className="workspace-link-button" onClick={() => onTab('Events')}>View all <ArrowRight size={14} /></button></div>{upcoming.length ? upcoming.map((event) => <article className="workspace-upcoming-row" key={event.id}><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{formatDate(event.event_date)} · {event.venue || 'Venue to be announced'}</small></span><Link href={`/e/${event.slug}`} target="_blank" rel="noreferrer" aria-label={`Open public invitation for ${event.title}`} className="workspace-icon-button"><ArrowRight size={16} /></Link></article>) : <EmptyState title="No published events yet" text="Create your first event and publish its RSVP page when it is ready." action={<button className="workspace-outline" onClick={onNewEvent}><Plus size={15} /> Create an event</button>} />}</section><aside className="workspace-card workspace-quick-card"><span className="workspace-quick-icon"><QrCode size={19} /></span><div className="workspace-eyebrow">GUEST MANAGEMENT</div><h3>Every arrival,<br />ready to welcome.</h3><p>RSVPs automatically receive a QR ticket. Scan the code at the door to check guests in.</p><button className="workspace-quick-link" onClick={() => onTab('Check-in')}>Open check-in <ArrowRight size={14} /></button></aside></div></section>
+  const guestCounts = guests.reduce((counts, guest) => {
+    counts.set(guest.event_id, (counts.get(guest.event_id) ?? 0) + 1)
+    return counts
+  }, new Map<string, number>())
+  const stats = [
+    { label: 'Total events', value: events.length, detail: 'Across your account', icon: CalendarDays },
+    { label: owner ? 'Clients' : 'Registered guests', value: owner ? clients.length : guests.length, detail: owner ? 'Client accounts' : 'RSVPs across all events', icon: owner ? Users : UserRound },
+    { label: 'Published events', value: events.filter((event) => event.status === 'published').length, detail: 'Open invitations', icon: TicketCheck },
+    { label: 'Guests checked in', value: checkedIn, detail: 'Across all your events', icon: CheckCircle2 },
+  ]
+
+  return <section className="workspace-page">
+    <div className="workspace-welcome">
+      <div>
+        <div className="workspace-eyebrow">{owner ? 'WORKSPACE OVERVIEW' : 'YOUR EVENT PORTAL'}</div>
+        <h2>{owner ? 'Your events, all in one place.' : `Welcome${profile.display_name ? `, ${profile.display_name.split(' ')[0]}` : ' back'}.`}</h2>
+        <p>{owner ? 'A live overview of clients, invitations, and guest arrivals.' : 'Keep an eye on your events and the people joining you.'}</p>
+      </div>
+      <button className="workspace-primary" onClick={onNewEvent}><Plus size={16} /> Create event</button>
+    </div>
+    <div className="workspace-stats">
+      {stats.map(({ label, value, detail, icon: Icon }) => <article key={label} className="workspace-stat">
+        <div className="workspace-stat-label">{label}<span><Icon size={18} /></span></div>
+        <strong>{value.toLocaleString()}</strong>
+        <small>{detail}</small>
+      </article>)}
+    </div>
+    <div className="workspace-dashboard-grid">
+      <section className="workspace-card workspace-upcoming">
+        <div className="workspace-card-heading">
+          <div><h3>Upcoming events</h3><p>Published invitations open for RSVP.</p></div>
+          <button className="workspace-link-button" onClick={() => onTab('Events')}>View all <ArrowRight size={14} /></button>
+        </div>
+        {upcoming.length ? upcoming.map((event) => {
+          const rsvpCount = guestCounts.get(event.id) ?? 0
+          return <article className="workspace-upcoming-row" key={event.id}>
+            <span className="workspace-event-icon"><CalendarDays size={18} /></span>
+            <span>
+              <strong>{event.title}</strong>
+              <small>{formatDate(event.event_date)} · {event.venue || 'Venue to be announced'}</small>
+            </span>
+            <span className="workspace-event-guest-count" aria-label={`${rsvpCount} RSVPs for ${event.title}`}>{rsvpCount.toLocaleString()} RSVP{rsvpCount === 1 ? '' : 's'}</span>
+            <Link href={`/e/${event.slug}`} target="_blank" rel="noreferrer" aria-label={`Open public invitation for ${event.title}`} className="workspace-icon-button"><ArrowRight size={16} /></Link>
+          </article>
+        }) : <EmptyState title="No published events yet" text="Create your first event and publish its RSVP page when it is ready." action={<button className="workspace-outline" onClick={onNewEvent}><Plus size={15} /> Create an event</button>} />}
+      </section>
+      <aside className="workspace-card workspace-quick-card">
+        <span className="workspace-quick-icon"><QrCode size={19} /></span>
+        <div className="workspace-eyebrow">GUEST MANAGEMENT</div>
+        <h3>Every arrival,<br />ready to welcome.</h3>
+        <p>RSVPs automatically receive a QR ticket. Scan the code at the door to check guests in.</p>
+        <button className="workspace-quick-link" onClick={() => onTab('Check-in')}>Open check-in <ArrowRight size={14} /></button>
+      </aside>
+    </div>
+  </section>
 }
 
 function CheckInEventPicker({ events, guestCounts }: { events: Event[]; guestCounts: Map<string, number> }) {
@@ -504,7 +557,7 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
           <div className="workspace-card-heading"><div><h3>Ticket scanner</h3><p>Use the device camera to scan a guest ticket.</p></div><span className={`workspace-status ${verifying ? 'status-pending' : scanning ? 'status-live' : 'status-muted'}`}><i />{verifying ? 'Verifying ticket' : scanning ? 'Camera active' : 'Ready'}</span></div>
           <div className="workspace-camera"><video ref={ref} aria-label="Live camera view for scanning guest tickets" playsInline muted className={scanning ? 'camera-video active' : 'camera-video'} />{!scanning && <div className="camera-placeholder"><span><QrCode size={35} /></span><strong>Scan a ticket QR code</strong><small>Camera access is only used while scanning.</small></div>}<div className="camera-frame" aria-hidden="true"><i /><i /><i /><i /></div></div>
           {cameraError && <p className="workspace-scanner-error" role="alert">{cameraError}</p>}
-          <button className="workspace-outline" disabled={verifying} onClick={() => onScanning(!scanning)}>{scanning ? 'Stop camera' : 'Start camera'}</button>
+          <button className="workspace-outline" disabled={verifying} onClick={() => onScanning(!scanning)}>{verifying ? <><LoaderCircle className="auth-spinner" size={15} /> Verifying</> : scanning ? 'Stop camera' : 'Start camera'}</button>
         </section>
         <section className="workspace-card workspace-manual">
           <span className="workspace-quick-icon"><TicketCheck size={19} /></span>

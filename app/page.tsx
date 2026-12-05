@@ -30,12 +30,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
 
   const profile = { ...profileData, role: profileData.role as 'owner' | 'client' }
 
-const [clientsResult, eventsResult, guestsResult, creatorsResult, declinesResult] = await Promise.all([
+const [clientsResult, eventsResult, creatorsResult, declinesResult] = await Promise.all([
   supabase.from('clients').select('id, name, email, phone, status, linked_user_id, created_by, created_at').order('created_at', { ascending: false }),
 
   supabase.from('events').select('id, client_id, created_by, title, slug, description, event_type, event_date, event_time, venue, capacity, status, created_at, accent_color, celebrant_name').order('event_date', { ascending: true }),
-
-  supabase.from('registrations').select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at, party_size').order('registered_at', { ascending: false }),
 
   profile.role === 'owner'
     ? supabase.from('profiles').select('id, display_name, email')
@@ -43,6 +41,14 @@ const [clientsResult, eventsResult, guestsResult, creatorsResult, declinesResult
 
   supabase.from('rsvp_declines').select('id, event_id, guest_name, guest_email, created_at').order('created_at', { ascending: false }),
 ])
+
+const eventIds = (eventsResult.data ?? []).map((event) => event.id)
+const guestsResult = eventIds.length
+  ? await supabase.from('registrations')
+      .select('id, event_id, guest_name, guest_email, guest_phone, ticket_code, registered_at, checked_in_at, party_size')
+      .in('event_id', eventIds)
+      .order('registered_at', { ascending: false })
+  : { data: [], error: null }
 
   const failedWorkspaceQueries = [
     clientsResult.error && 'clients',

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRightLeft, Building2, Check, CircleUserRound, Copy, DoorOpen, Eye, KeyRound, LoaderCircle, Plus, Power, Search, ShieldCheck, Users, X } from 'lucide-react'
+import { ArrowRightLeft, Building2, Check, CircleUserRound, Copy, DoorOpen, Eye, KeyRound, LoaderCircle, MessageSquareText, Plus, Power, Search, ShieldCheck, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import AppLogo from '@/components/app-logo'
 
@@ -180,6 +180,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
       </a>
       <div className="admin-rail-label">MANAGEMENT</div>
       <div className="admin-nav-item active"><Users size={17} /><span>Client accounts</span><span className="admin-nav-count">{clients.length}</span></div>
+      <a className="admin-nav-link" href="/admin/support" aria-label="Support inbox"><MessageSquareText size={17} /><span>Support inbox</span></a>
       <div className="admin-rail-bottom">
         <div className="admin-security-note"><ShieldCheck size={16} /><strong>Owner access</strong><p>This private console is restricted to the designated HZ Digital owner account.</p></div>
         <div className="admin-account"><span className="admin-avatar">{initials(ownerName)}</span><span className="admin-account-copy"><strong>{ownerName}</strong><small>{ownerEmail}</small></span><form action="/auth/signout" method="post"><button type="submit" aria-label="Sign out" title="Sign out"><DoorOpen size={17} /></button></form></div>

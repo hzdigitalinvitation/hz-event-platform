@@ -13,7 +13,8 @@ export default async function ViewClientWorkspace({ params, searchParams }: { pa
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
-  const { data: role } = await supabase.rpc('current_profile_role')
+  const { data: role, error: roleError } = await supabase.rpc('current_profile_role')
+  if (roleError) throw roleError
   if (role !== 'owner') redirect('/')
 
   // Owner is confirmed above, so read with the server key to bypass row-level rules

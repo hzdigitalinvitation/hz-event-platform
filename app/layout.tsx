@@ -1,9 +1,10 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import SupportChat from '@/components/support-chat'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'HZ Events — Event management and guest check-in',
+  title: 'HZ DIGITAL — Event management and guest check-in',
   description: 'Create client events, publish invitations, collect RSVPs, issue QR tickets, and check guests in securely with HZ Events.',
   generator: 'v0.app',
   icons: {
@@ -29,6 +30,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased">
         {children}
+        <SupportChat />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

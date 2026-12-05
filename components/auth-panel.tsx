@@ -74,5 +74,5 @@ export default function AuthPanel() {
 }
 
 function Brand() {
-  return <div className="auth-brand"><AppLogo className="auth-brand-mark" /><span><strong>EVENTS</strong><small>EVENT MANAGEMENT</small></span></div>
+  return <div className="auth-brand"><AppLogo className="auth-brand-mark" /><span><strong>HZ DIGITAL</strong><small>EVENT MANAGEMENT</small></span></div>
 }

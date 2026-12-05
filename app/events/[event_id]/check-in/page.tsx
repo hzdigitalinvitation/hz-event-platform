@@ -18,6 +18,7 @@ export default async function EventCheckInPage({ params, searchParams }: { param
 
   const { data: role, error: roleError } = await supabase.rpc('current_profile_role')
   if (roleError) throw roleError
+  if (role !== 'owner' && role !== 'client') notFound()
 
   const { data: profileData, error: profileError } = await supabase
     .from('profiles')
@@ -28,12 +29,14 @@ export default async function EventCheckInPage({ params, searchParams }: { param
   if (!profileData) redirect('/')
 
   const owner = role === 'owner'
+  if (!owner && !profileData.client_id) notFound()
   const reader = owner ? createAdminClient() : supabase
-  const { data: event, error: eventError } = await reader
+  let eventQuery = reader
     .from('events')
     .select(eventFields)
     .eq('id', eventId)
-    .maybeSingle()
+  if (!owner) eventQuery = eventQuery.eq('client_id', profileData.client_id ?? '')
+  const { data: event, error: eventError } = await eventQuery.maybeSingle()
   if (eventError) throw eventError
   if (!event) notFound()
 
