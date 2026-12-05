@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ArrowDownToLine, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, CircleHelp,
   ClipboardList, ExternalLink, LayoutDashboard, LoaderCircle, LogOut, Menu, Plus, QrCode,
-  Search, ShieldCheck, TicketCheck, UserRound, Users, X,
+  Search, ShieldCheck, TicketCheck, UserRound, Users, X, ArrowUp, ArrowDown, ArrowUpDown,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import AccentPicker from '@/components/accent-picker'
@@ -31,10 +31,26 @@ const nav: { label: Tab; icon: typeof LayoutDashboard }[] = [
   { label: 'Check-in', icon: QrCode },
 ]
 
+type EventTab = 'active' | 'completed' | 'archived'
+type SortKey = 'event' | 'date' | 'guests'
+const EVENT_TABS: { key: EventTab; label: string; statuses: string[] }[] = [
+  { key: 'active',    label: 'Active',    statuses: ['draft', 'published'] },
+  { key: 'completed', label: 'Completed', statuses: ['completed'] },
+  { key: 'archived',  label: 'Archived',  statuses: ['archived'] },
+]
+
+
 export default function ClientWorkspace({ userId, profile, clients: initialClients, events: initialEvents, guests: initialGuests, declines = [], creators }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [tab, setTab] = useState<Tab>('Overview')
+  const [eventTab, setEventTab] = useState<EventTab>('active')
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [pageSize, setPageSize] = useState(10)
+  const [nameQuery, setNameQuery] = useState('')
+const [searchOpen, setSearchOpen] = useState(false)
+const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'asc' })
+const [page, setPage] = useState(1)
   const [clients, setClients] = useState(initialClients)
   const [events, setEvents] = useState(initialEvents)
   const [guests, setGuests] = useState(initialGuests)
@@ -53,15 +69,47 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
   const client = clients.find((item) => item.id === profile.client_id)
   const creatorNames = useMemo(() => new Map(creators.map((item) => [item.id, item.display_name || item.email])), [creators])
   const eventNames = useMemo(() => new Map(events.map((item) => [item.id, item.title])), [events])
-  const visibleEvents = events.filter((event) => `${event.title} ${event.venue} ${clientName(event.client_id, clients)}`.toLowerCase().includes(query.toLowerCase()))
-  const visibleClients = clients.filter((item) => `${item.name} ${item.email}`.toLowerCase().includes(query.toLowerCase()))
+  const eventCounts = useMemo(() => Object.fromEntries(
+  EVENT_TABS.map((t) => [t.key, events.filter((e) => t.statuses.includes(e.status)).length])
+) as Record<EventTab, number>, [events])
+const guestCounts = useMemo(() => {
+  const map = new Map<string, number>()
+  guests.forEach((g) => map.set(g.event_id, (map.get(g.event_id) ?? 0) + 1))
+  return map
+}, [guests])
+const dir = sort.dir === 'asc' ? 1 : -1
+const visibleEvents = events
+  .filter((event) => EVENT_TABS.find((t) => t.key === eventTab)!.statuses.includes(event.status))
+  .filter((event) => `${event.title} ${event.venue} ${clientName(event.client_id, clients)}`.toLowerCase().includes(query.toLowerCase()))
+  .filter((event) => event.title.toLowerCase().includes(nameQuery.trim().toLowerCase()))
+  .sort((a, b) => {
+    if (sort.key === 'event') return a.title.localeCompare(b.title) * dir
+    if (sort.key === 'guests') return ((guestCounts.get(a.id) ?? 0) - (guestCounts.get(b.id) ?? 0)) * dir
+    return `${a.event_date} ${a.event_time ?? ''}`.localeCompare(`${b.event_date} ${b.event_time ?? ''}`) * dir
+  })
+const totalPages = Math.max(1, Math.ceil(visibleEvents.length / pageSize))
+const currentPage = Math.min(page, totalPages)
+const pagedEvents = visibleEvents.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+const pageStart = visibleEvents.length ? (currentPage - 1) * pageSize + 1 : 0
+const pageEnd = Math.min(currentPage * pageSize, visibleEvents.length)
+const showPagination = visibleEvents.length > pageSize
+const visibleClients = clients.filter((item) => `${item.name} ${item.email}`.toLowerCase().includes(query.toLowerCase()))
   const visibleGuests = guests.filter((item) => `${item.guest_name} ${item.guest_email} ${eventNames.get(item.event_id) ?? ''}`.toLowerCase().includes(query.toLowerCase()))
+const guestGroups = (() => {
+  const map = new Map<string, Guest[]>()
+  visibleGuests.forEach((g) => map.set(g.event_id, [...(map.get(g.event_id) ?? []), g]))
+  return Array.from(map, ([eventId, list]) => ({
+    eventId,
+    event: events.find((e) => e.id === eventId),
+    list: [...list].sort((a, b) => b.registered_at.localeCompare(a.registered_at)),
+  })).sort((a, b) => (a.event?.event_date ?? '').localeCompare(b.event?.event_date ?? ''))
+})()
   const registered = guests.length
   const checkedIn = guests.filter((guest) => guest.checked_in_at).length
   const published = events.filter((event) => event.status === 'published').length
 
   useEffect(() => { setEvents(initialEvents); setClients(initialClients); setGuests(initialGuests) }, [initialClients, initialEvents, initialGuests])
-
+  useEffect(() => { setPage(1) }, [eventTab, query, pageSize, nameQuery, sort])
   async function createClientRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSaving(true)
@@ -107,8 +155,36 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
     setNewStyle('auto')
     setNewEventType('Other')
     setTab('Events')
+    setEventTab('active')
     router.refresh()
   }
+
+
+  function toggleSort(key: SortKey) {
+  setSort((current) => current.key === key
+    ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+    : { key, dir: 'asc' })
+}
+function sortIcon(key: SortKey) {
+  if (sort.key !== key) return <ArrowUpDown size={13} />
+  return sort.dir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />
+}
+
+
+  function toggleGroup(eventId: string) {
+  setCollapsed((current) => {
+    const next = new Set(current)
+    if (next.has(eventId)) next.delete(eventId)
+    else next.add(eventId)
+    return next
+  })
+}  setCollapsed((current) => {
+    const next = new Set(current)
+    next.has(eventId) ? next.delete(eventId) : next.add(eventId)
+    return next
+  })
+}
+
 
   async function updateEvent(eventId: string, status: string) {
     const { error } = await supabase.from('events').update({ status }).eq('id', eventId)
@@ -165,8 +241,114 @@ export default function ClientWorkspace({ userId, profile, clients: initialClien
         {!owner && !profile.client_id ? <section className="workspace-onboarding"><span className="workspace-onboarding-icon"><Users size={23} /></span><div className="workspace-eyebrow">CLIENT ACCESS</div><h2>Waiting for activation</h2><p>Your sign-up with {profile.email} was received. HZ Digital will activate your client workspace shortly. Reload this page once you’ve been told it’s ready.</p></section> : <>
           {tab === 'Overview' && <Overview owner={owner} profile={profile} clients={clients} events={events} guests={guests} onNewEvent={() => setDialog('event')} onTab={setTab} />}
           {tab === 'Clients' && owner && <section className="workspace-page"><PageHeading eyebrow="CLIENT DIRECTORY" title="Clients" description="Manage client access and see every event attached to their account." action={<button className="workspace-primary" onClick={() => setDialog('client')}><Plus size={16} /> Add client</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search clients by name or email" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>CLIENT</th><th>PORTAL ACCESS</th><th>EVENTS</th><th>ADDED BY</th><th>ADDED</th><th /></tr></thead><tbody>{visibleClients.map((item) => <tr key={item.id}><td><div className="workspace-person"><span className="workspace-avatar avatar-blue">{initials(item.name)}</span><span><strong>{item.name}</strong><small>{item.email}{item.phone ? ` · ${item.phone}` : ''}</small></span></div></td><td><span className={`workspace-status ${item.linked_user_id ? 'status-live' : item.status === 'archived' ? 'status-muted' : 'status-pending'}`}><i />{item.status === 'archived' ? 'Archived' : item.linked_user_id ? 'Active' : 'Invitation pending'}</span></td><td>{events.filter((event) => event.client_id === item.id).length}</td><td>{creatorNames.get(item.created_by) ?? 'Workspace owner'}</td><td>{formatDate(item.created_at)}</td><td>{item.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${item.name}`} onClick={() => void archiveClient(item)}><X size={16} /></button>}</td></tr>)}</tbody></table>{visibleClients.length === 0 && <EmptyState title="No clients yet" text="Add a client to start creating and managing their events." action={<button className="workspace-primary" onClick={() => setDialog('client')}><Plus size={16} /> Add client</button>} />}</div><div className="workspace-table-footer">{visibleClients.length} client{visibleClients.length === 1 ? '' : 's'} · Clients activate portal access by signing up with this email.</div></div></section>}
-          {tab === 'Events' && <section className="workspace-page"><PageHeading eyebrow="EVENT MANAGEMENT" title="Events" description={owner ? 'Create and manage events across all client accounts.' : 'Events created for your account, all in one place.'} action={<button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search events or venues" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>EVENT</th><th>CLIENT</th><th>DATE</th><th>GUESTS</th><th>CREATED BY</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{visibleEvents.map((event) => { const eventGuests = guests.filter((guest) => guest.event_id === event.id); return <tr key={event.id}><td><div className="workspace-event"><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{event.event_type} · {event.venue || 'Venue to be announced'}</small></span></div></td><td>{clientName(event.client_id, clients)}</td><td>{formatDate(event.event_date)}<small className="workspace-cell-sub">{event.event_time ? formatTime(event.event_time) : 'Time not set'}</small></td><td><strong>{eventGuests.length}</strong><span className="workspace-cell-sub"> / {event.capacity}</span></td><td>{creatorNames.get(event.created_by) ?? (event.created_by === userId ? 'You' : 'HZ Digital Inc.')}</td><td><span className={`workspace-status ${event.status === 'published' ? 'status-live' : event.status === 'archived' ? 'status-muted' : 'status-pending'}`}><i />{event.status}</span></td><td><div className="workspace-row-actions">{event.status === 'draft' && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Publish</button>}{event.status === 'published' && <><Link className="workspace-link-button" href={`/e/${event.slug}`} target="_blank" rel="noreferrer">Invite <ExternalLink size={12} /></Link><button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'completed')}>Complete</button></>}{event.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${event.title}`} onClick={() => void updateEvent(event.id, 'archived')}><X size={15} /></button>}</div></td></tr> })}</tbody></table>{visibleEvents.length === 0 && <EmptyState title="No events found" text="Create an event to begin collecting RSVPs." action={<button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button>} />}</div><div className="workspace-table-footer">{visibleEvents.length} event{visibleEvents.length === 1 ? '' : 's'} · {published} published</div></div></section>}
-          {tab === 'Guests' && <section className="workspace-page"><PageHeading eyebrow="ATTENDEE LIST" title="Guests" description="Search RSVPs, check ticket status, and export your guest list." action={<button className="workspace-outline" onClick={() => void exportGuests()}><ArrowDownToLine size={16} /> Export CSV</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search guest name, email, or event" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>GUEST</th><th>PARTY</th><th>EVENT</th><th>REGISTERED</th><th>TICKET</th><th>CHECK-IN</th><th /></tr></thead><tbody>{visibleGuests.map((guest) => <tr key={guest.id}><td><div className="workspace-person"><span className="workspace-avatar avatar-peach">{initials(guest.guest_name)}</span><span><strong>{guest.guest_name}</strong><small>{guest.guest_email}{guest.guest_phone ? ` · ${guest.guest_phone}` : ''}</small></span></div></td><td>{guest.party_size ?? 1}</td><td>{eventNames.get(guest.event_id) ?? 'Event'}</td><td>{formatDate(guest.registered_at)}</td><td><Link className="workspace-link-button" href={`/ticket/${guest.ticket_code}`} target="_blank" rel="noreferrer"><TicketCheck size={14} /> View ticket</Link></td><td><span className={`workspace-status ${guest.checked_in_at ? 'status-live' : 'status-muted'}`}><i />{guest.checked_in_at ? 'Checked in' : 'Not yet'}</span></td><td>{!guest.checked_in_at && <button className="workspace-link-button" onClick={() => void checkIn(guest.ticket_code)}>Check in</button>}</td></tr>)}</tbody></table>{visibleGuests.length === 0 && <EmptyState title="No guests yet" text="Guest RSVPs will appear here when someone registers." />}</div><div className="workspace-table-footer">{visibleGuests.length} RSVP{visibleGuests.length === 1 ? '' : 's'} · {visibleGuests.reduce((sum, g) => sum + (g.party_size ?? 1), 0)} people · {checkedIn} checked in</div></div>{declines.length > 0 && <div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>CAN’T ATTEND ({declines.length})</th><th>EVENT</th><th>REPLIED</th></tr></thead><tbody>{declines.map((d) => <tr key={d.id}><td><strong>{d.guest_name}</strong>{d.guest_email && <small> · {d.guest_email}</small>}</td><td>{eventNames.get(d.event_id) ?? 'Event'}</td><td>{formatDate(d.created_at)}</td></tr>)}</tbody></table></div></div>}</section>}
+          {tab === 'Events' && <section className="workspace-page"><PageHeading eyebrow="EVENT MANAGEMENT" title="Events" description={owner ? 'Create and manage events across all client accounts.' : 'Events created for your account, all in one place.'} action={<button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search events or venues" />
+<div className="workspace-subtabs" role="tablist" aria-label="Event status">
+  {EVENT_TABS.map((t) => (
+    <button key={t.key} role="tab" aria-selected={eventTab === t.key}
+      className={`workspace-subtab ${eventTab === t.key ? 'active' : ''}`}
+      onClick={() => setEventTab(t.key)}>
+      {t.label}<small>{eventCounts[t.key]}</small>
+    </button>
+  ))}
+</div>
+<div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr>
+  <th aria-sort={sort.key === 'event' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <div className="workspace-th-event">
+      {searchOpen ? (
+        <div className="workspace-th-search">
+          <Search size={14} />
+          <input
+            autoFocus
+            value={nameQuery}
+            onChange={(e) => setNameQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setSearchOpen(false); setNameQuery('') } }}
+            placeholder="Search event name"
+            aria-label="Search event name"
+          />
+          <button type="button" aria-label="Close search" onClick={() => { setSearchOpen(false); setNameQuery('') }}><X size={14} /></button>
+        </div>
+      ) : (
+        <>
+          <button type="button" className="workspace-sort-button" onClick={() => toggleSort('event')}>EVENT {sortIcon('event')}</button>
+          <button type="button" className="workspace-th-icon" aria-label="Search events by name" onClick={() => setSearchOpen(true)}><Search size={14} /></button>
+        </>
+      )}
+    </div>
+  </th>
+  <th>CLIENT</th>
+  <th aria-sort={sort.key === 'date' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <button type="button" className="workspace-sort-button" onClick={() => toggleSort('date')}>DATE {sortIcon('date')}</button>
+  </th>
+  <th aria-sort={sort.key === 'guests' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <button type="button" className="workspace-sort-button" onClick={() => toggleSort('guests')}>GUESTS {sortIcon('guests')}</button>
+  </th>
+  <th>CREATED BY</th><th>STATUS</th><th>ACTIONS</th>
+</tr></thead><tbody>{pagedEvents.map((event) => { const eventGuests =  guests.filter((guest) => guest.event_id === event.id); return <tr key={event.id}><td><div className="workspace-event"><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{event.event_type} · {event.venue || 'Venue to be announced'}</small></span></div></td><td>{clientName(event.client_id, clients)}</td><td>{formatDate(event.event_date)}<small className="workspace-cell-sub">{event.event_time ? formatTime(event.event_time) : 'Time not set'}</small></td><td><strong>{eventGuests.length}</strong><span className="workspace-cell-sub"> / {event.capacity}</span></td><td>{creatorNames.get(event.created_by) ?? (event.created_by === userId ? 'You' : 'HZ Digital Inc.')}</td><td><span className={`workspace-status ${event.status === 'published' ? 'status-live' : event.status === 'archived' || event.status === 'completed' ? 'status-muted' : 'status-pending'}`}><i />{event.status}</span></td><td><div className="workspace-row-actions">{event.status === 'draft' && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Publish</button>}{event.status === 'published' && <><Link className="workspace-link-button" href={`/e/${event.slug}`} target="_blank" rel="noreferrer">Invite <ExternalLink size={12} /></Link><button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'completed')}>Complete</button></>}{(event.status === 'completed' || event.status === 'archived') && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Restore</button>}{event.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${event.title}`} onClick={() => void updateEvent(event.id, 'archived')}><X size={15} /></button>}</div></td></tr> })}</tbody></table>{visibleEvents.length === 0 && <EmptyState
+  title={eventTab === 'active' ? 'No active events' : eventTab === 'completed' ? 'No completed events' : 'No archived events'}
+  text={eventTab === 'active' ? 'Create an event to begin collecting RSVPs.' : `Events you mark as ${eventTab} will appear here.`}
+  action={eventTab === 'active' ? <button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button> : undefined}
+/>}</div><div className="workspace-table-footer workspace-pager-footer">
+  <span>
+    {visibleEvents.length === 0 ? '0 events' : `Showing ${pageStart}–${pageEnd} of ${visibleEvents.length} event${visibleEvents.length === 1 ? '' : 's'}`}
+    {eventTab === 'active' ? ` · ${published} published` : ''}
+  </span>
+  {visibleEvents.length > 5 && (
+    <label className="workspace-page-size">
+      Rows per page
+      <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+        {[5, 10, 20].map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+    </label>
+  )}
+  {showPagination && (
+    <div className="workspace-pagination" role="navigation" aria-label="Events pagination">
+      <button className="workspace-outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
+      <span>Page {currentPage} of {totalPages}</span>
+      <button className="workspace-outline" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Next</button>
+    </div>
+  )}
+</div></div></section>}
+          {tab === 'Guests' && <section className="workspace-page"><PageHeading eyebrow="ATTENDEE LIST" title="Guests" description="Search RSVPs, check ticket status, and export your guest list." action={<button className="workspace-outline" onClick={() => void exportGuests()}><ArrowDownToLine size={16} /> Export CSV</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search guest name, email, or event" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table">
+           <thead><tr><th>GUEST</th><th>PARTY</th><th>REGISTERED</th><th>TICKET</th><th>CHECK-IN</th><th /></tr></thead>
+<tbody>
+  {guestGroups.map(({ eventId, event, list }) => {
+    const isCollapsed = collapsed.has(eventId)
+    const arrived = list.filter((g) => g.checked_in_at).length
+    const people = list.reduce((sum, g) => sum + (g.party_size ?? 1), 0)
+    return (
+      <Fragment key={eventId}>
+        <tr className="workspace-group-row">
+          <td colSpan={6}>
+            <button type="button" className="workspace-group-toggle" aria-expanded={!isCollapsed} onClick={() => toggleGroup(eventId)}>
+              <ChevronDown size={16} className={isCollapsed ? 'is-collapsed' : ''} />
+              <span className="workspace-group-title">{event?.title ?? 'Event'}</span>
+              <span className="workspace-group-meta">
+                {event ? `${formatDate(event.event_date)} · ` : ''}{list.length} RSVP{list.length === 1 ? '' : 's'} · {people} {people === 1 ? 'person' : 'people'} · {arrived} checked in{event ? ` · capacity ${event.capacity}` : ''}
+              </span>
+            </button>
+          </td>
+        </tr>
+        {!isCollapsed && list.map((guest) => (
+          <tr key={guest.id}>
+            <td><div className="workspace-person"><span className="workspace-avatar avatar-peach">{initials(guest.guest_name)}</span><span><strong>{guest.guest_name}</strong><small>{guest.guest_email}{guest.guest_phone ? ` · ${guest.guest_phone}` : ''}</small></span></div></td>
+            <td>{guest.party_size ?? 1}</td>
+            <td>{formatDate(guest.registered_at)}</td>
+            <td><Link className="workspace-link-button" href={`/ticket/${guest.ticket_code}`} target="_blank" rel="noreferrer"><TicketCheck size={14} /> View ticket</Link></td>
+            <td><span className={`workspace-status ${guest.checked_in_at ? 'status-live' : 'status-muted'}`}><i />{guest.checked_in_at ? 'Checked in' : 'Not yet'}</span></td>
+            <td>{!guest.checked_in_at && <button className="workspace-link-button" onClick={() => void checkIn(guest.ticket_code)}>Check in</button>}</td>
+          </tr>
+        ))}
+      </Fragment>
+    )
+  })}
+</tbody>
+</table>
+{visibleGuests.length === 0 && <EmptyState title="No guests yet" text="Guest RSVPs will appear here when someone registers." />}
+</div>
+<div className="workspace-table-footer">{visibleGuests.length} RSVP{visibleGuests.length === 1 ? '' : 's'} · {visibleGuests.reduce((sum, g) => sum + (g.party_size ?? 1), 0)} people · {checkedIn} checked in</div>
+</div>
+{declines.length > 0 && <div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>CAN’T ATTEND ({declines.length})</th><th>EVENT</th><th>REPLIED</th></tr></thead><tbody>{declines.map((d) => <tr key={d.id}><td><strong>{d.guest_name}</strong>{d.guest_email && <small> · {d.guest_email}</small>}</td><td>{eventNames.get(d.event_id) ?? 'Event'}</td><td>{formatDate(d.created_at)}</td></tr>)}</tbody></table></div></div>}
+</section>}
           {tab === 'Check-in' && <CheckInPage events={events} guests={guests} result={checkResult} onCheckIn={checkIn} scanning={scannerEnabled} onScanning={setScannerEnabled} />}
         </>}
       </div>
