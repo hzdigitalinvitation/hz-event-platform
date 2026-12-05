@@ -607,7 +607,14 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
           <div className="workspace-card-heading"><div><h3>Ticket scanner</h3><p>Use the device camera to scan a guest ticket.</p></div><span className={`workspace-status ${verifying ? 'status-pending' : scanning ? 'status-live' : 'status-muted'}`}><i />{verifying ? 'Verifying ticket' : scanning ? 'Camera active' : 'Ready'}</span></div>
           <div className="workspace-camera"><video ref={ref} aria-label="Live camera view for scanning guest tickets" playsInline muted className={scanning ? 'camera-video active' : 'camera-video'} />{!scanning && <div className="camera-placeholder"><span><QrCode size={35} /></span><strong>Scan a ticket QR code</strong><small>Camera access is only used while scanning.</small></div>}<div className="camera-frame" aria-hidden="true"><i /><i /><i /><i /></div></div>
           {cameraError && <p className="workspace-scanner-error" role="alert">{cameraError}</p>}
-          <button className="workspace-outline" disabled={verifying} onClick={() => onScanning(!scanning)}>{verifying ? <><LoaderCircle className="auth-spinner" size={15} /> Verifying</> : scanning ? 'Stop camera' : 'Start camera'}</button>
+          {result && !scanning && <div className={`workspace-result ${result.state === 'checked_in' ? 'result-checked_in' : 'result-invalid'}`} role="status">
+            <span>{result.state === 'checked_in' ? <CheckCircle2 size={19} /> : <X size={19} />}</span>
+            <div>
+              <strong>{result.state === 'checked_in' ? 'PASS · Guest checked in' : result.state === 'already_checked_in' ? 'FAILED · Already checked in' : result.state === 'wrong_event' ? 'FAILED · Wrong event' : 'FAILED · Ticket not found'}</strong>
+              {result.guest && <small>{result.guest}{result.event ? ` · ${result.event}` : ''}</small>}
+            </div>
+          </div>}
+          <button className="workspace-outline" disabled={verifying} onClick={() => onScanning(!scanning)}>{verifying ? <><LoaderCircle className="auth-spinner" size={15} /> Verifying</> : scanning ? 'Stop camera' : result?.state === 'checked_in' ? 'Scan next ticket' : result ? 'Retry scan' : 'Start camera'}</button>
         </section>
         <section className="workspace-card workspace-manual" data-tour="checkin-manual">
           <span className="workspace-quick-icon"><TicketCheck size={19} /></span>
@@ -618,13 +625,6 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
             <input id="ticket-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste ticket code or URL" />
             <button className="workspace-primary" type="submit" disabled={!code.trim() || verifying}>{verifying ? <><LoaderCircle className="auth-spinner" size={15} /> Verifying</> : 'Verify ticket'}</button>
           </form>
-          {result && <div className={`workspace-result ${result.state === 'wrong_event' ? 'result-invalid' : `result-${result.state}`}`} role="status">
-            <span>{result.state === 'checked_in' ? <CheckCircle2 size={19} /> : result.state === 'already_checked_in' ? <ShieldCheck size={19} /> : <X size={19} />}</span>
-            <div>
-              <strong>{result.state === 'checked_in' ? 'Guest checked in' : result.state === 'already_checked_in' ? 'Already checked in' : result.state === 'wrong_event' ? 'This ticket is for a different event.' : 'Ticket not found'}</strong>
-              {result.guest && <small>{result.guest}{result.event ? ` · ${result.event}` : ''}</small>}
-            </div>
-          </div>}
           <div className="workspace-scanner-note"><ShieldCheck size={15} /> Tickets are checked against this event’s records.</div>
         </section>
       </div>
