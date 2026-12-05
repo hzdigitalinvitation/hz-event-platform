@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, CalendarDays, LoaderCircle, LockKeyhole, Mail, UserRound } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import AppLogo from '@/components/app-logo'
 
 type Mode = 'signin' | 'signup'
 
@@ -73,5 +74,5 @@ export default function AuthPanel() {
 }
 
 function Brand() {
-  return <div className="auth-brand"><span className="auth-brand-mark">HZ</span><span><strong>EVENTS</strong><small>EVENT MANAGEMENT</small></span></div>
+  return <div className="auth-brand"><AppLogo className="auth-brand-mark" /><span><strong>HZ DIGITAL</strong><small>EVENT MANAGEMENT</small></span></div>
 }

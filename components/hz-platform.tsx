@@ -13,6 +13,7 @@ import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { getAttendanceData, listEvents, listGuests, type EventItem, type EventStatus } from '@/lib/event-data'
+import AppLogo from '@/components/app-logo'
 
 type PageKey = 'Overview' | 'Events' | 'Guests' | 'Check-In' | 'Reports' | 'Settings'
 const initialEvents = listEvents()
@@ -34,7 +35,7 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function PlatformLogo() {
-  return <div className="brand-lockup"><span className="brand-monogram">HZ</span><span>EVENT PLATFORM</span></div>
+  return <div className="brand-lockup"><AppLogo className="brand-monogram" /><span>EVENT PLATFORM</span></div>
 }
 
 function Topbar({ active, onCreate, onMenu }: { active: PageKey; onCreate: () => void; onMenu: () => void }) {
