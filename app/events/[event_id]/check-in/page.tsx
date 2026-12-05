@@ -64,5 +64,6 @@ export default async function EventCheckInPage({ params, searchParams }: { param
     checkInOnly
     checkInEventId={event.id}
     checkInBackHref={owner ? `/admin/clients/${event.client_id}?tab=${returnTab}` : `/?tab=${returnTab}`}
+    showWelcomeTour={!owner}
   />
 }

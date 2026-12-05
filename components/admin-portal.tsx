@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowRightLeft, Building2, Check, CircleUserRound, Copy, DoorOpen, Eye, KeyRound, LoaderCircle, MessageSquareText, Plus, Power, Search, ShieldCheck, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import AppLogo from '@/components/app-logo'
+import WelcomeTour, { type WelcomeTourStep } from '@/components/welcome-tour'
 
 type Client = {
   id: string
@@ -34,6 +35,15 @@ type Props = {
   registrations: { event_id: string }[]
   pending?: PendingSignup[]
 }
+
+const ownerTourSteps: WelcomeTourStep[] = [
+  { title: 'Welcome to the owner console', description: 'This private area gives you a high-level view of client accounts and portal access.', targets: ['[data-tour="owner-navigation"]'] },
+  { title: 'Review account activity', description: 'These summary cards show how many client records and active or linked workspaces you manage.', targets: ['[data-tour="owner-metrics"]'] },
+  { title: 'Activate new sign-ups', description: 'When a user signs up without an assigned client workspace, their request appears here. Activate the correct account to grant access.', targets: ['[data-tour="owner-pending"]', '[data-tour="owner-welcome"]'] },
+  { title: 'Add and find clients', description: 'Create a client record and login together, then search the directory to open a client record or view their workspace.', targets: ['[data-tour="owner-add-client"]', '[data-tour="owner-client-directory"]'] },
+  { title: 'Handle support requests', description: 'Open Support inbox to read requests. Telegram alerts contain only a reference; private user details stay in this owner-only console.', targets: ['[data-tour="owner-support-inbox"]'] },
+  { title: 'Manage account access carefully', description: 'Client controls let you reset access, deactivate or reactivate an account, and transfer a workspace. A transfer removes the current login’s access.', targets: ['[data-tour="owner-client-directory"]'] },
+]
 
 export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialClients, events, registrations, pending: initialPending = [] }: Props) {
   const router = useRouter()
@@ -173,14 +183,14 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
   }
 
   return <main className="admin-shell">
-    <aside className="admin-rail">
+    <aside className="admin-rail" data-tour="owner-navigation">
       <a className="admin-brand" href="/admin" aria-label="HZ Digital owner administration">
         <AppLogo className="admin-brand-mark" />
         <span><strong>HZ DIGITAL</strong><small>OWNER CONSOLE</small></span>
       </a>
       <div className="admin-rail-label">MANAGEMENT</div>
       <div className="admin-nav-item active"><Users size={17} /><span>Client accounts</span><span className="admin-nav-count">{clients.length}</span></div>
-      <a className="admin-nav-link" href="/admin/support" aria-label="Support inbox"><MessageSquareText size={17} /><span>Support inbox</span></a>
+      <a className="admin-nav-link" href="/admin/support" aria-label="Support inbox" data-tour="owner-support-inbox"><MessageSquareText size={17} /><span>Support inbox</span></a>
       <div className="admin-rail-bottom">
         <div className="admin-security-note"><ShieldCheck size={16} /><strong>Owner access</strong><p>This private console is restricted to the designated HZ Digital owner account.</p></div>
         <div className="admin-account"><span className="admin-avatar">{initials(ownerName)}</span><span className="admin-account-copy"><strong>{ownerName}</strong><small>{ownerEmail}</small></span><form action="/auth/signout" method="post"><button type="submit" aria-label="Sign out" title="Sign out"><DoorOpen size={17} /></button></form></div>
@@ -190,21 +200,21 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     <section className="admin-main">
       <header className="admin-topbar"><div><span className="admin-eyebrow">HZ EVENTS / OWNER ADMINISTRATION</span><h1>Client accounts</h1></div><span className="admin-owner-badge"><ShieldCheck size={14} /> OWNER</span></header>
       <div className="admin-content">
-        <div className="admin-welcome"><div><p>OWNER CONSOLE</p><h2>Good to see you, {ownerName.split(' ')[0]}.</h2><span>Manage every client workspace and transfer portal access from one place.</span></div><button type="button" className="admin-primary" onClick={() => { setCreateOpen(true); setNotice(null) }}><Plus size={16} /> Add client</button></div>
+        <div className="admin-welcome" data-tour="owner-welcome"><div><p>OWNER CONSOLE</p><h2>Good to see you, {ownerName.split(' ')[0]}.</h2><span>Manage every client workspace and transfer portal access from one place.</span></div><button type="button" className="admin-primary" data-tour="owner-add-client" onClick={() => { setCreateOpen(true); setNotice(null) }}><Plus size={16} /> Add client</button></div>
 
         {notice && <div className={`admin-notice ${notice.type}`} role="status"><span>{notice.type === 'success' ? <Check size={15} /> : <X size={15} />}{notice.text}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={15} /></button></div>}
 
-        <div className="admin-stats" aria-label="Client account summary">
+        <div className="admin-stats" aria-label="Client account summary" data-tour="owner-metrics">
           <article className="admin-stat"><span className="admin-stat-icon"><Users size={17} /></span><div><small>ALL CLIENTS</small><strong>{clients.length}</strong><span>Every client record</span></div></article>
           <article className="admin-stat"><span className="admin-stat-icon sage"><Building2 size={17} /></span><div><small>ACTIVE WORKSPACES</small><strong>{activeCount}</strong><span>Not archived</span></div></article>
           <article className="admin-stat"><span className="admin-stat-icon gold"><KeyRound size={17} /></span><div><small>ACCOUNTS LINKED</small><strong>{linkedCount}</strong><span>One login per client</span></div></article>
         </div>
 
-        {pending.length > 0 && <section className="admin-card admin-pending"><div className="admin-card-heading"><div><span>WAITING FOR ACTIVATION</span><h3>New sign-ups ({pending.length})</h3><p>These people created a login on their own. Activate them to give access to a client workspace.</p></div></div>
+        {pending.length > 0 && <section className="admin-card admin-pending" data-tour="owner-pending"><div className="admin-card-heading"><div><span>WAITING FOR ACTIVATION</span><h3>New sign-ups ({pending.length})</h3><p>These people created a login on their own. Activate them to give access to a client workspace.</p></div></div>
           <ul className="admin-pending-list">{pending.map((person) => <li key={person.id}><span className="admin-client-avatar">{initials(person.display_name || person.email)}</span><span><strong>{person.display_name || person.email.split('@')[0]}</strong><small>{person.email} · signed up {formatDate(person.created_at)}</small></span><button type="button" className="admin-primary" disabled={busy} onClick={() => void activateSignup(person)}><Check size={14} /> Activate</button></li>)}</ul>
         </section>}
 
-        <section className="admin-card">
+        <section className="admin-card" data-tour="owner-client-directory">
           <div className="admin-card-heading"><div><span>DIRECTORY</span><h3>All client accounts</h3><p>Client records, portal status, and account handoff controls.</p></div><label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients" aria-label="Search clients" /></label></div>
           <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>CLIENT</th><th>PORTAL ACCESS</th><th>ADDED</th><th>ACCOUNT CONTROL</th><th /></tr></thead><tbody>
             {visibleClients.map((client) => <tr key={client.id}>
@@ -229,6 +239,7 @@ export default function AdminPortal({ ownerId, ownerName, ownerEmail, initialCli
     {created && <div className="admin-modal-backdrop"><section className="admin-modal" role="dialog" aria-modal="true"><button className="admin-modal-close" type="button" onClick={() => setCreated(null)} aria-label="Close dialog"><X size={17} /></button><span className="admin-modal-icon"><KeyRound size={18} /></span><span className="admin-eyebrow">CLIENT LOGIN READY</span><h2>{created.client.name}</h2>{created.password ? <><p>Share these sign-in details with your client. You can reopen the client any time to set a new password.</p><Credentials email={created.client.email} password={created.password} /></> : <p>{created.client.email} is now activated. They sign in with the password they chose when they signed up. {created.emailed ? 'We emailed them that their account is active, with a link to the site.' : 'The notification email could not be sent, so please tell them their account is active and share https://hz-event-platform.vercel.app'}</p>}<div className="admin-modal-actions"><button type="button" className="admin-primary" onClick={() => setCreated(null)}>Done</button></div></section></div>}
 
     {selected && <ClientDrawer key={selected.id} client={selected} busy={busy} password={passwords[selected.id]} events={events.filter((e) => e.client_id === selected.id)} registrations={registrations} onClose={() => setSelected(null)} onSave={saveClient} onSetPassword={(custom) => void setPassword(selected, custom)} onSetActive={(active) => void setActive(selected, active)} onTransfer={() => { setTransferClient(selected); setSelected(null) }} />}
+    <WelcomeTour userId={ownerId} scope="owner-console-v2" steps={ownerTourSteps} />
   </main>
 }
 

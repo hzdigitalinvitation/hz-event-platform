@@ -286,6 +286,7 @@ export default function SupportChat() {
       <button
         type="button"
         className={`support-chat-toggle ${open ? 'is-open' : ''}`}
+        data-tour="support-chat-toggle"
         aria-label={open ? 'Close support chat' : acceptanceNotice ? 'Open support chat. A human accepted your request.' : 'Open support chat'}
         aria-expanded={open}
         aria-controls="support-chat-panel"

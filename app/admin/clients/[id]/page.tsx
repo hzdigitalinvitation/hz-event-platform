@@ -59,6 +59,7 @@ export default async function ViewClientWorkspace({ params, searchParams }: { pa
       declines={declines}
       creators={[]}
       initialTab={initialTab}
+      showWelcomeTour={false}
     />
   </div>
 }

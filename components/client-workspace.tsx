@@ -11,6 +11,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import AccentPicker from '@/components/accent-picker'
 import AppLogo from '@/components/app-logo'
+import WelcomeTour, { type WelcomeTourStep } from '@/components/welcome-tour'
 import { formatTime } from '@/lib/format'
 import { STYLE_OPTIONS, ensureAccessible, normalizeHex, themeForType } from '@/lib/themes'
 
@@ -22,7 +23,7 @@ type Event = { id: string; client_id: string; created_by: string; title: string;
 type Guest = { id: string; event_id: string; guest_name: string; guest_email: string; guest_phone: string; ticket_code: string; registered_at: string; checked_in_at: string | null; party_size?: number | null }
 type Decline = { id: string; event_id: string; guest_name: string; guest_email: string | null; created_at: string }
 type Tab= 'Overview' | 'Events' | 'Clients' | 'Guests' | 'Check-in'
-type Props = { userId: string; profile: Profile; clients: Client[]; events: Event[]; guests: Guest[]; declines?: Decline[]; creators: Pick<Profile, 'id' | 'display_name' | 'email'>[]; checkInOnly?: boolean; checkInEventId?: string; checkInBackHref?: string; initialTab?: Tab }
+type Props = { userId: string; profile: Profile; clients: Client[]; events: Event[]; guests: Guest[]; declines?: Decline[]; creators: Pick<Profile, 'id' | 'display_name' | 'email'>[]; checkInOnly?: boolean; checkInEventId?: string; checkInBackHref?: string; initialTab?: Tab; showWelcomeTour?: boolean }
 
 const nav: { label: Tab; icon: typeof LayoutDashboard }[] = [
   { label: 'Overview',  icon: LayoutDashboard },
@@ -40,11 +41,25 @@ const EVENT_TABS: { key: EventTab; label: string; statuses: string[] }[] = [
   { key: 'archived',  label: 'Archived',  statuses: ['archived'] },
 ]
 
+const clientTourSteps: WelcomeTourStep[] = [
+  { title: 'Workspace navigation', description: 'Use the sidebar to move between Overview, Events, Guests, and Check-in. Your overview brings event and attendance totals together.', targets: ['[data-tour="workspace-navigation"]'] },
+  { title: 'Create an event', description: 'Start here to add the event name, date, venue, capacity, and invitation style. You can save a draft and publish it when it is ready.', targets: ['[data-tour="create-event"]'] },
+  { title: 'Manage your events', description: 'Review event status, sort or search the list, and publish, complete, restore, or archive an event from its row.', targets: ['[data-tour="event-status-tabs"]', '[data-tour="event-management"]'] },
+  { title: 'Share the invitation', description: 'Once an event is published, use its Invite link to share the RSVP page. Guests who register receive a ticket for that event.', targets: ['[data-tour="event-invite-action"]', '[data-tour="event-status-tabs"]'] },
+  { title: 'Manage your guest list', description: 'Guest RSVPs appear grouped by event. Search guests, check party size and ticket status, and export the list to CSV.', targets: ['[data-tour="guest-search"]', '[data-tour="guest-list"]'] },
+  { title: 'Choose an event for check-in', description: 'Check-in is event-specific. Choose the event you are hosting to open its scanner and arrival list.', targets: ['[data-tour="checkin-open-first"]', '[data-tour="checkin-picker"]'] },
+  { title: 'Scan tickets at the door', description: 'The scanner verifies QR tickets against the selected event. Your event’s registered, checked-in, and remaining guest totals stay visible here.', targets: ['[data-tour="checkin-scanner"]', '[data-tour="checkin-picker"]'] },
+  { title: 'Verify a ticket manually', description: 'If scanning is unavailable, paste a ticket code or ticket link here. Tickets for another event are rejected.', targets: ['[data-tour="checkin-manual"]', '[data-tour="checkin-picker"]'] },
+  { title: 'Get help when you need it', description: 'Open Support for quick answers. If the assistant cannot help or you need the owner, you can confirm a private support request.', targets: ['[data-tour="support-chat-toggle"]'] },
+]
+const clientTourTabs: Tab[] = ['Overview', 'Events', 'Events', 'Events', 'Guests', 'Check-in', 'Check-in', 'Check-in', 'Overview']
 
-export default function ClientWorkspace({ userId, profile, clients: initialClients, events: initialEvents, guests: initialGuests, declines = [], creators, checkInOnly = false, checkInEventId, checkInBackHref = '/', initialTab }: Props) {
+
+export default function ClientWorkspace({ userId, profile, clients: initialClients, events: initialEvents, guests: initialGuests, declines = [], creators, checkInOnly = false, checkInEventId, checkInBackHref = '/', initialTab, showWelcomeTour = true }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [tab, setTab] = useState<Tab>(checkInOnly ? 'Check-in' : initialTab ?? 'Overview')
+  const tourReturnTab = useRef(tab)
   const [eventTab, setEventTab] = useState<EventTab>('active')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [pageSize, setPageSize] = useState(5)
@@ -72,6 +87,38 @@ const [page, setPage] = useState(1)
   }, [])
   const owner = profile.role === 'owner'
   const locked = !owner && !profile.client_id // signed up, but HZ Digital has not activated the account yet
+  const changeTourStep = useCallback((step: number | null) => {
+    if (step === null) {
+      if (checkInOnly) {
+        router.push(checkInBackHref)
+        return
+      }
+      setTab(tourReturnTab.current)
+      setMobileNav(false)
+      return
+    }
+    if (checkInOnly) {
+      if (step < 6) {
+        router.push(checkInBackHref)
+        return
+      }
+      setTab('Check-in')
+      setMobileNav(false)
+      return
+    }
+    if (step === 6) {
+      const event = events.find((item) => item.status === 'published') ?? events[0]
+      if (event) {
+        router.push(`/events/${encodeURIComponent(event.id)}/check-in?returnTo=Check-in`)
+        return
+      }
+    }
+    const nextTab = clientTourTabs[step]
+    if (!nextTab) return
+    setTab(nextTab)
+    setQuery('')
+    setMobileNav(step === 0)
+  }, [checkInBackHref, checkInOnly, events, router])
   const client = clients.find((item) => item.id === profile.client_id)
   const creatorNames = useMemo(() => new Map(creators.map((item) => [item.id, item.display_name || item.email])), [creators])
   const eventNames = useMemo(() => new Map(events.map((item) => [item.id, item.title])), [events])
@@ -268,18 +315,18 @@ function sortIcon(key: SortKey) {
       <div className="workspace-brand"><AppLogo className="workspace-brand-mark" size={38} /><span><strong>HZ DIGITAL</strong><small>EVENT MANAGEMENT</small></span><button className="workspace-mobile-close" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button></div>
       <div className="workspace-switcher"><span className="workspace-switch-mark">{owner ? 'H' : (client?.name ?? profile.display_name ?? 'C').slice(0, 1).toUpperCase()}</span><span><strong>{owner ? 'HZ Digital Inc.' : client?.name ?? 'Client workspace'}</strong><small>{owner ? 'Workspace owner' : 'Client portal'}</small></span></div>
       <div className="workspace-nav-label">WORKSPACE</div>
-      <nav className="workspace-nav" aria-label="Workspace navigation">      {nav.filter((item) => (item.label !== 'Clients' || owner) && (!checkInOnly || item.label === 'Check-in')).map(({ label, icon: Icon }) => <button key={label} className={`workspace-nav-item ${tab === label ? 'active' : ''}`} onClick={() => { setTab(label); setQuery(''); setMobileNav(false) }}><Icon size={17} /><span>{label}</span>{label === 'Events' && <small>{events.length}</small>}{label === 'Clients' && <small>{clients.length}</small>}</button>)}</nav>
+      <nav className="workspace-nav" aria-label="Workspace navigation" data-tour="workspace-navigation">      {nav.filter((item) => (item.label !== 'Clients' || owner) && (!checkInOnly || item.label === 'Check-in')).map(({ label, icon: Icon }) => <button key={label} className={`workspace-nav-item ${tab === label ? 'active' : ''}`} onClick={() => { setTab(label); setQuery(''); setMobileNav(false) }}><Icon size={17} /><span>{label}</span>{label === 'Events' && <small>{events.length}</small>}{label === 'Clients' && <small>{clients.length}</small>}</button>)}</nav>
       <div className="workspace-sidebar-bottom"><div className="workspace-help"><CircleHelp size={17} /><strong>Need a hand?</strong><p>Your event workspace keeps planning and check-in in one place.</p></div><form action="/auth/signout" method="post" className="workspace-signout-form"><button className="workspace-account" type="submit" aria-label="Sign out"><span className="workspace-avatar">{initials(profile.display_name || profile.email)}</span><span><strong>{profile.display_name || profile.email.split('@')[0]}</strong><small>{profile.email}</small></span><LogOut size={16} /></button></form></div>
     </aside>
     <main className="workspace-main">
-      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions">{checkInOnly && <Link className="workspace-outline" href={checkInBackHref}><ArrowLeft size={15} /> Back</Link>}<span className="workspace-date"><span className="workspace-online-dot" /> {owner ? 'Owner' : 'Client'} · Active</span>{!checkInOnly && <button className="workspace-primary" onClick={() => setDialog('event')} disabled={locked} title={locked ? 'Available after HZ Digital activates your account' : undefined}><Plus size={16} /> New event</button>}<form action="/auth/signout" method="post"><button className="workspace-signout" type="submit" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></header>
+      <header className="workspace-topbar"><div className="workspace-heading"><button className="workspace-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div><div className="workspace-eyebrow">{owner ? 'HZ DIGITAL INVITATION' : 'CLIENT PORTAL'}</div><h1>{tab}</h1></div></div><div className="workspace-actions">{checkInOnly && <Link className="workspace-outline workspace-checkin-back" href={checkInBackHref}><ArrowLeft size={15} /> Back</Link>}<span className="workspace-date"><span className="workspace-online-dot" /> {owner ? 'Owner' : 'Client'} · Active</span>{!checkInOnly && <button className="workspace-primary" data-tour="create-event" onClick={() => setDialog('event')} disabled={locked} title={locked ? 'Available after HZ Digital activates your account' : undefined}><Plus size={16} /> New event</button>}<form action="/auth/signout" method="post"><button className="workspace-signout" type="submit" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></header>
       <div className="workspace-content">
         {notice && <div className={`workspace-notice workspace-notice-${noticeTone}`} role={noticeTone === 'error' ? 'alert' : 'status'}>{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}><X size={15} /></button></div>}
         {!owner && !profile.client_id ? <section className="workspace-onboarding"><span className="workspace-onboarding-icon"><Users size={23} /></span><div className="workspace-eyebrow">CLIENT ACCESS</div><h2>Waiting for activation</h2><p>Your sign-up with {profile.email} was received. HZ Digital will activate your client workspace shortly. Reload this page once you’ve been told it’s ready.</p></section> : <>
           {tab === 'Overview' && <Overview owner={owner} profile={profile} clients={clients} events={events} guests={guests} onNewEvent={() => setDialog('event')} onTab={setTab} />}
           {tab === 'Clients' && owner && <section className="workspace-page"><PageHeading eyebrow="CLIENT DIRECTORY" title="Clients" description="Manage client access and see every event attached to their account." action={<button className="workspace-primary" onClick={() => setDialog('client')}><Plus size={16} /> Add client</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search clients by name or email" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table"><thead><tr><th>CLIENT</th><th>PORTAL ACCESS</th><th>EVENTS</th><th>ADDED BY</th><th>ADDED</th><th /></tr></thead><tbody>{visibleClients.map((item) => <tr key={item.id}><td><div className="workspace-person"><span className="workspace-avatar avatar-blue">{initials(item.name)}</span><span><strong>{item.name}</strong><small>{item.email}{item.phone ? ` · ${item.phone}` : ''}</small></span></div></td><td><span className={`workspace-status ${item.linked_user_id ? 'status-live' : item.status === 'archived' ? 'status-muted' : 'status-pending'}`}><i />{item.status === 'archived' ? 'Archived' : item.linked_user_id ? 'Active' : 'Invitation pending'}</span></td><td>{events.filter((event) => event.client_id === item.id).length}</td><td>{creatorNames.get(item.created_by) ?? 'Workspace owner'}</td><td>{formatDate(item.created_at)}</td><td>{item.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${item.name}`} onClick={() => void archiveClient(item)}><X size={16} /></button>}</td></tr>)}</tbody></table>{visibleClients.length === 0 && <EmptyState title="No clients yet" text="Add a client to start creating and managing their events." action={<button className="workspace-primary" onClick={() => setDialog('client')}><Plus size={16} /> Add client</button>} />}</div><div className="workspace-table-footer">{visibleClients.length} client{visibleClients.length === 1 ? '' : 's'} · Clients activate portal access by signing up with this email.</div></div></section>}
           {tab === 'Events' && <section className="workspace-page"><PageHeading eyebrow="EVENT MANAGEMENT" title="Events" description={owner ? 'Create and manage events across all client accounts.' : 'Events created for your account, all in one place.'} action={<button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search events or venues" />
-<div className="workspace-subtabs" role="tablist" aria-label="Event status">
+<div className="workspace-subtabs" role="tablist" aria-label="Event status" data-tour="event-status-tabs">
   {EVENT_TABS.map((t) => (
     <button key={t.key} role="tab" aria-selected={eventTab === t.key}
       className={`workspace-subtab ${eventTab === t.key ? 'active' : ''}`}
@@ -320,7 +367,7 @@ function sortIcon(key: SortKey) {
     <button type="button" className="workspace-sort-button" onClick={() => toggleSort('guests')}>GUESTS {sortIcon('guests')}</button>
   </th>
   <th>CREATED BY</th><th>STATUS</th><th>ACTIONS</th>
-</tr></thead><tbody>{pagedEvents.map((event) => { const eventGuests =  guests.filter((guest) => guest.event_id === event.id); return <tr key={event.id}><td><div className="workspace-event"><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{event.event_type} · {event.venue || 'Venue to be announced'}</small></span></div></td><td>{clientName(event.client_id, clients)}</td><td>{formatDate(event.event_date)}<small className="workspace-cell-sub">{event.event_time ? formatTime(event.event_time) : 'Time not set'}</small></td><td><strong>{eventGuests.length}</strong><span className="workspace-cell-sub"> / {event.capacity}</span></td><td>{creatorNames.get(event.created_by) ?? (event.created_by === userId ? 'You' : 'HZ Digital Inc.')}</td><td><span className={`workspace-status ${event.status === 'published' ? 'status-live' : event.status === 'archived' || event.status === 'completed' ? 'status-muted' : 'status-pending'}`}><i />{event.status}</span></td><td><div className="workspace-row-actions"><Link className="workspace-link-button" href={`/events/${event.id}/check-in?returnTo=Events`}><QrCode size={13} /> Check-in</Link>{event.status === 'draft' && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Publish</button>}{event.status === 'published' && <><Link className="workspace-link-button" href={`/e/${event.slug}`} target="_blank" rel="noreferrer">Invite <ExternalLink size={12} /></Link><button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'completed')}>Complete</button></>}{(event.status === 'completed' || event.status === 'archived') && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Restore</button>}{event.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${event.title}`} onClick={() => void updateEvent(event.id, 'archived')}><X size={15} /></button>}</div></td></tr> })}</tbody></table>{visibleEvents.length === 0 && <EmptyState
+</tr></thead><tbody>{pagedEvents.map((event) => { const eventGuests =  guests.filter((guest) => guest.event_id === event.id); return <tr key={event.id}><td><div className="workspace-event"><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{event.event_type} · {event.venue || 'Venue to be announced'}</small></span></div></td><td>{clientName(event.client_id, clients)}</td><td>{formatDate(event.event_date)}<small className="workspace-cell-sub">{event.event_time ? formatTime(event.event_time) : 'Time not set'}</small></td><td><strong>{eventGuests.length}</strong><span className="workspace-cell-sub"> / {event.capacity}</span></td><td>{creatorNames.get(event.created_by) ?? (event.created_by === userId ? 'You' : 'HZ Digital Inc.')}</td><td><span className={`workspace-status ${event.status === 'published' ? 'status-live' : event.status === 'archived' || event.status === 'completed' ? 'status-muted' : 'status-pending'}`}><i />{event.status}</span></td><td><div className="workspace-row-actions"><Link className="workspace-link-button" href={`/events/${event.id}/check-in?returnTo=Events`}><QrCode size={13} /> Check-in</Link>{event.status === 'draft' && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Publish</button>}{event.status === 'published' && <><Link className="workspace-link-button" data-tour="event-invite-action" href={`/e/${event.slug}`} target="_blank" rel="noreferrer">Invite <ExternalLink size={12} /></Link><button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'completed')}>Complete</button></>}{(event.status === 'completed' || event.status === 'archived') && <button className="workspace-link-button" onClick={() => void updateEvent(event.id, 'published')}>Restore</button>}{event.status !== 'archived' && <button className="workspace-icon-button" aria-label={`Archive ${event.title}`} onClick={() => void updateEvent(event.id, 'archived')}><X size={15} /></button>}</div></td></tr> })}</tbody></table>{visibleEvents.length === 0 && <EmptyState
   title={eventTab === 'active' ? 'No active events' : eventTab === 'completed' ? 'No completed events' : 'No archived events'}
   text={eventTab === 'active' ? 'Create an event to begin collecting RSVPs.' : `Events you mark as ${eventTab} will appear here.`}
   action={eventTab === 'active' ? <button className="workspace-primary" onClick={() => setDialog('event')}><Plus size={16} /> Create event</button> : undefined}
@@ -345,7 +392,7 @@ function sortIcon(key: SortKey) {
     </div>
   )}
 </div></div></section>}
-          {tab === 'Guests' && <section className="workspace-page"><PageHeading eyebrow="ATTENDEE LIST" title="Guests" description="Search RSVPs, check ticket status, and export your guest list." action={<button className="workspace-outline" onClick={() => void exportGuests()}><ArrowDownToLine size={16} /> Export CSV</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search guest name, email, or event" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap"><table className="workspace-table">
+          {tab === 'Guests' && <section className="workspace-page"><PageHeading eyebrow="ATTENDEE LIST" title="Guests" description="Search RSVPs, check ticket status, and export your guest list." action={<button className="workspace-outline" onClick={() => void exportGuests()}><ArrowDownToLine size={16} /> Export CSV</button>} /><SearchBar value={query} onChange={setQuery} placeholder="Search guest name, email, or event" tourTarget="guest-search" /><div className="workspace-card workspace-table-card"><div className="workspace-table-wrap" data-tour="guest-list"><table className="workspace-table">
            <thead><tr><th>GUEST</th><th>PARTY</th><th>REGISTERED</th><th>TICKET</th><th>CHECK-IN</th><th /></tr></thead>
 <tbody>
   {guestGroups.map(({ eventId, event, list }) => {
@@ -396,6 +443,7 @@ function sortIcon(key: SortKey) {
     </main>
     {dialog === 'client' && owner && <Modal title="Add a client" onClose={() => setDialog(null)}><form className="workspace-form" onSubmit={createClientRecord}><p className="workspace-form-intro">Add the client’s details. They can activate their portal by creating an account with this email address.</p><label>Client name<input name="name" required minLength={2} maxLength={120} autoComplete="name" placeholder="e.g. Morgan Lee" /></label><label>Email address<input name="email" type="email" required maxLength={320} autoComplete="email" placeholder="morgan@company.com" /></label><label>Phone number <span>(optional)</span><input name="phone" maxLength={40} autoComplete="tel" placeholder="+63 917 000 0000" /></label><div className="workspace-modal-actions"><button className="workspace-outline" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="workspace-primary" type="submit" disabled={saving}>{saving ? <LoaderCircle className="auth-spinner" size={16} /> : <><Plus size={15} /> Add client</>}</button></div></form></Modal>}
     {dialog === 'event' && !locked && <Modal title="Create an event" onClose={() => setDialog(null)} wide><form className="workspace-form" onSubmit={createEventRecord}><p className="workspace-form-intro">Choose a client and event details. Published events can be shared publicly for RSVP and ticket creation.</p><div className="workspace-form-grid"><label className="field-span">Event name<input name="title" required minLength={2} maxLength={160} placeholder="e.g. Annual partner celebration" /></label>{owner && <label className="field-span">Client<select name="client_id" required defaultValue=""><option value="" disabled>Select a client</option>{clients.filter((item) => item.status !== 'archived').map((item) => <option key={item.id} value={item.id}>{item.name} — {item.email}</option>)}</select></label>}<label className="field-span">Celebrant name <span>(shown on the invitation)</span><input name="celebrant_name" maxLength={120} placeholder="e.g. Sofia Reyes" /></label><label className="field-span">Invitation icon shows<select name="icon_display" defaultValue="celebrant"><option value="celebrant">Celebrant name</option><option value="event">Event name</option><option value="initials">Initials</option></select></label><label>Event type<select name="event_type" value={newEventType} onChange={(e) => { setNewEventType(e.target.value); setAccent('') }}>{['Birthday','Wedding','Christening','Debut','Corporate','Seminar','Conference','Other'].map((type) => <option key={type}>{type}</option>)}</select></label><label>Date<input name="event_date" type="date" required min={new Date().toISOString().slice(0, 10)} /></label><label>Time<input name="event_time" type="time" /></label><label>Guest capacity<input name="capacity" type="number" min="1" max="100000" defaultValue="150" required /></label><label className="field-span">Occasion text <span>(shown under the invitation icon)</span><input name="occasion_label" maxLength={24} placeholder="e.g. Debut, 1st Birthday" /></label><label className="field-span">Invitation style<select name="theme_style" value={newStyle} onChange={(e) => { setNewStyle(e.target.value); setAccent('') }}>{STYLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label><div className="field-span"><AccentPicker eventType={newEventType} style={newStyle} value={accent} onChange={setAccent} /></div><label className="field-span">Venue name<input name="venue" maxLength={240} placeholder="e.g. Manila Hotel" /></label><label className="field-span">Venue address <span>(used for the Maps link)</span><input name="venue_address" maxLength={300} placeholder="Street, city" /></label><label className="field-span">Description<textarea name="description" rows={3} maxLength={4000} placeholder="A few words about the event" /></label><label className="field-span">Initial status<select name="status" defaultValue="draft"><option value="draft">Save as draft</option><option value="published">Publish immediately</option></select></label></div><div className="workspace-modal-actions"><button className="workspace-outline" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="workspace-primary" type="submit" disabled={saving || (owner && clients.every((item) => item.status === 'archived'))}>{saving ? <LoaderCircle className="auth-spinner" size={16} /> : <><Plus size={15} /> Save event</>}</button></div></form></Modal>}
+    <WelcomeTour userId={userId} scope="client-workspace-v2" steps={clientTourSteps} disabled={locked || !showWelcomeTour} onStepChange={changeTourStep} />
   </div>
 }
 
@@ -466,10 +514,10 @@ function CheckInEventPicker({ events, guestCounts }: { events: Event[]; guestCou
     .filter((event) => `${event.title} ${event.venue}`.toLowerCase().includes(search))
     .sort((a, b) => (guestCounts.get(b.id) ?? 0) - (guestCounts.get(a.id) ?? 0) || a.event_date.localeCompare(b.event_date))
 
-  return <section className="workspace-page">
+  return <section className="workspace-page" data-tour="checkin-picker">
     <PageHeading eyebrow="EVENT CHECK-IN" title="Choose an event" description="Check guests in for one event at a time." />
     <SearchBar value={query} onChange={setQuery} placeholder="Search events by name or venue" />
-    {matchingEvents.length ? <div className="workspace-card workspace-upcoming">{matchingEvents.map((event) => <article className="workspace-upcoming-row" key={event.id}><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{formatDate(event.event_date)} · {event.venue || 'Venue to be announced'}</small></span><span className="workspace-event-guest-count">Guests: {(guestCounts.get(event.id) ?? 0).toLocaleString()}</span><Link className="workspace-primary" href={`/events/${event.id}/check-in?returnTo=Check-in`}><QrCode size={15} /> Open check-in</Link></article>)}</div> : events.length ? <EmptyState title="No matching events" text="Try another event name or venue." /> : <EmptyState title="No events yet" text="Create an event before checking in guests." />}
+    {matchingEvents.length ? <div className="workspace-card workspace-upcoming">{matchingEvents.map((event, index) => <article className="workspace-upcoming-row" key={event.id}><span className="workspace-event-icon"><CalendarDays size={18} /></span><span><strong>{event.title}</strong><small>{formatDate(event.event_date)} · {event.venue || 'Venue to be announced'}</small></span><span className="workspace-event-guest-count">Guests: {(guestCounts.get(event.id) ?? 0).toLocaleString()}</span><Link className="workspace-primary" data-tour={index === 0 ? 'checkin-open-first' : undefined} href={`/events/${event.id}/check-in?returnTo=Check-in`}><QrCode size={15} /> Open check-in</Link></article>)}</div> : events.length ? <EmptyState title="No matching events" text="Try another event name or venue." /> : <EmptyState title="No events yet" text="Create an event before checking in guests." />}
   </section>
 }
 
@@ -478,11 +526,13 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
   const [arrivalQuery, setArrivalQuery] = useState('')
   const [verifying, setVerifying] = useState(false)
   const [cameraError, setCameraError] = useState('')
+  const [localTimeReady, setLocalTimeReady] = useState(false)
   const eventGuests = guests.filter((guest) => guest.event_id === currentEventId)
   const checkedIn = eventGuests.filter((guest) => guest.checked_in_at).length
   const currentEvent = events.find((event) => event.id === currentEventId)
   const ref = useRef<HTMLVideoElement>(null)
   const stats = [{ label: 'Registered guests', value: eventGuests.length }, { label: 'Checked in', value: checkedIn }, { label: 'Not yet arrived', value: eventGuests.length - checkedIn }, { label: 'Attendance', value: eventGuests.length ? `${Math.round(checkedIn / eventGuests.length * 100)}%` : '0%' }]
+  useEffect(() => setLocalTimeReady(true), [])
   const arrivalSearch = arrivalQuery.trim().toLowerCase()
   const arrivals = eventGuests
     .filter((guest) => guest.checked_in_at)
@@ -553,13 +603,13 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
       <PageHeading eyebrow="ON THE DOOR, IN REAL TIME" title="Check-in" description="Scan a ticket QR code or enter its ticket link to welcome your guest." />
       <div className="workspace-checkin-stats">{stats.map((item) => <div key={item.label}><span>{item.label}</span><strong>{typeof item.value === 'number' ? item.value.toLocaleString() : item.value}</strong></div>)}</div>
       <div className="workspace-dashboard-grid checkin-grid">
-        <section className="workspace-card workspace-scanner">
+        <section className="workspace-card workspace-scanner" data-tour="checkin-scanner">
           <div className="workspace-card-heading"><div><h3>Ticket scanner</h3><p>Use the device camera to scan a guest ticket.</p></div><span className={`workspace-status ${verifying ? 'status-pending' : scanning ? 'status-live' : 'status-muted'}`}><i />{verifying ? 'Verifying ticket' : scanning ? 'Camera active' : 'Ready'}</span></div>
           <div className="workspace-camera"><video ref={ref} aria-label="Live camera view for scanning guest tickets" playsInline muted className={scanning ? 'camera-video active' : 'camera-video'} />{!scanning && <div className="camera-placeholder"><span><QrCode size={35} /></span><strong>Scan a ticket QR code</strong><small>Camera access is only used while scanning.</small></div>}<div className="camera-frame" aria-hidden="true"><i /><i /><i /><i /></div></div>
           {cameraError && <p className="workspace-scanner-error" role="alert">{cameraError}</p>}
           <button className="workspace-outline" disabled={verifying} onClick={() => onScanning(!scanning)}>{verifying ? <><LoaderCircle className="auth-spinner" size={15} /> Verifying</> : scanning ? 'Stop camera' : 'Start camera'}</button>
         </section>
-        <section className="workspace-card workspace-manual">
+        <section className="workspace-card workspace-manual" data-tour="checkin-manual">
           <span className="workspace-quick-icon"><TicketCheck size={19} /></span>
           <h3>Manual check-in</h3>
           <p>Enter a ticket UUID or paste its ticket URL if you cannot scan the QR code.</p>
@@ -585,7 +635,7 @@ function CheckInPage({ events, guests, currentEventId, result, onCheckIn, scanni
           <span className="workspace-avatar avatar-mint">{initials(guest.guest_name)}</span>
           <strong>{guest.guest_name}</strong>
           <span>{events.find((event) => event.id === guest.event_id)?.title ?? 'Event'}</span>
-          <time>{new Date(guest.checked_in_at!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+          <time dateTime={guest.checked_in_at!}>{localTimeReady ? new Date(guest.checked_in_at!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</time>
         </div>)}
         {eventGuests.length === 0
           ? <EmptyState
@@ -605,8 +655,8 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow: string;
   return <div className="workspace-page-heading"><div><div className="workspace-eyebrow">{eyebrow}</div><h2>{title}</h2><p>{description}</p></div>{action}</div>
 }
 
-function SearchBar({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
-  return <label className="workspace-search"><Search size={17} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /><span>Filter</span></label>
+function SearchBar({ value, onChange, placeholder, tourTarget }: { value: string; onChange: (value: string) => void; placeholder: string; tourTarget?: string }) {
+  return <label className="workspace-search" data-tour={tourTarget}><Search size={17} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /><span>Filter</span></label>
 }
 
 function EmptyState({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) {
